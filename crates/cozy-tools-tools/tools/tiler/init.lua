@@ -7,7 +7,72 @@
 -- fits nowhere joins a stack. Everything happens through the desktop
 -- module's bus topics.
 
-local QUERY = "desktop/windows/query"
+-- The window-manager module ---------------------------------------------
+-- Its messages are core messages, read and written as tables through
+-- bones.messages.decode and .encode. Rectangles and points travel as flat fields
+-- (x, y, w, h; cursor_x, cursor_y); these helpers turn them back into the
+-- rect, cursor, and work tables the tiler works with, and fill the fields a
+-- request leaves out.
+
+local WM = "window-manager/"
+
+local function nest(fields, prefix)
+  local p = prefix and (prefix .. "_") or ""
+  if fields[p .. "x"] == nil then return nil end
+  return { x = fields[p .. "x"], y = fields[p .. "y"], w = fields[p .. "w"], h = fields[p .. "h"] }
+end
+
+-- A window as the tiler keeps it: its fields with `rect`.
+local function as_window(fields)
+  fields.rect = nest(fields)
+  return fields
+end
+
+local function as_monitor(fields)
+  fields.rect = nest(fields)
+  fields.work = nest(fields, "work")
+  return fields
+end
+
+-- An event's fields with rect, requested, cursor, and monitors nested.
+local function as_event(fields)
+  fields.rect = nest(fields)
+  fields.requested = nest(fields, "requested")
+  if fields.cursor_x ~= nil then fields.cursor = { x = fields.cursor_x, y = fields.cursor_y } end
+  if fields.monitors then
+    for _, monitor in ipairs(fields.monitors) do as_monitor(monitor) end
+  end
+  if fields.chosen == false then fields.item = nil end
+  return fields
+end
+
+local DEFAULTS = {
+  move = { raise = false, delay = 0 },
+  ["set-overlay"] = { color = "#00bcd4", width = 3, fill = 0, radius = 0, badge = "", attach = 0, fade_in = 0 },
+  menu = { accent = "" },
+}
+
+-- Sends a window-manager request, its rect and at written flat.
+local function wm(name, fields)
+  local out = {}
+  for k, v in pairs(DEFAULTS[name] or {}) do out[k] = v end
+  for k, v in pairs(fields) do
+    if k == "rect" then
+      out.x, out.y, out.w, out.h = v.x, v.y, v.w, v.h
+    elseif k == "at" then
+      out.at_x, out.at_y = v.x, v.y
+    else
+      out[k] = v
+    end
+  end
+  if out.items then
+    for _, item in ipairs(out.items) do
+      item.window = item.window or 0
+      item.checked = item.checked or false
+    end
+  end
+  bones.publish(WM .. name, bones.messages.encode(WM .. name, out))
+end
 
 local windows = {}   -- id -> window info, with the real frame in .rect
 local floating = {}  -- id -> true for windows outside the layout
@@ -259,7 +324,7 @@ local function overlay(id, rect, color, width, want, fill, badge, attach, fade_i
   -- Tab strips are lines; everything else follows the configured corners.
   local radius = 0
   if rect.h > 0 then radius = RADIUS >= 0 and RADIUS or system_radius(rect) end
-  bones.publish("desktop/overlay/set",
+  wm("set-overlay",
     { id = id, rect = rect, color = color, width = width, fill = fill, radius = radius,
       badge = badge, attach = attach, fade_in = fade_in })
 end
@@ -324,7 +389,7 @@ local function decorate()
     previewed = drag.preview
   end
   for id in pairs(shown) do
-    if not want[id] then bones.publish("desktop/overlay/clear", { id = id }) end
+    if not want[id] then wm("clear-overlay", { id = id }) end
   end
   shown = want
 end
@@ -345,7 +410,7 @@ local function apply()
     -- unless a move is still on its way and its known frame is stale.
     if window and not maximized[id] and (pending[id] or not same(window.rect, rect)) then
       pending[id] = true
-      bones.publish("desktop/windows/move", { id = window.id, rect = rect })
+      wm("move", { id = window.id, rect = rect })
     end
   end
   decorate()
@@ -366,7 +431,7 @@ local function centre_float(id)
   if not monitor then return end
   local work, r = monitor.work, window.rect
   local w, h = math.min(r.w, work.w), math.min(r.h, work.h)
-  bones.publish("desktop/windows/move", {
+  wm("move", {
     id = window.id,
     rect = { x = work.x + (work.w - w) // 2, y = work.y + (work.h - h) // 2, w = w, h = h },
     raise = true,
@@ -380,7 +445,7 @@ local function uncover(id)
   local window = windows[id]
   if not window or not tiled(id) then return end
   for _, other in ipairs(maximized_on(key(window.monitor), id)) do
-    bones.publish("desktop/windows/restore", { id = windows[other].id })
+    wm("restore", { id = windows[other].id })
   end
 end
 
@@ -399,10 +464,10 @@ local function show(leaf, id)
   local before = leaf.window
   if before == id then return end
   hidden[before] = true
-  bones.publish("desktop/windows/minimize", { id = windows[before].id })
+  wm("minimize", { id = windows[before].id })
   if hidden[id] then
     hidden[id] = nil
-    bones.publish("desktop/windows/restore", { id = windows[id].id })
+    wm("restore", { id = windows[id].id })
   end
   leaf.window = id
 end
@@ -572,7 +637,7 @@ local function remove(id)
       leaf.window = next_id
       if hidden[next_id] then
         hidden[next_id] = nil
-        bones.publish("desktop/windows/restore", { id = windows[next_id].id })
+        wm("restore", { id = windows[next_id].id })
       end
     end
     if #leaf.stack == 1 then leaf.stack = nil end
@@ -799,7 +864,7 @@ for dir in pairs(DIRS) do
     -- The tiles under a maximized window cannot take focus.
     if focused and maximized[focused] then return end
     local target = neighbour(dir)
-    if target then bones.publish("desktop/windows/focus", { id = windows[target].id }) end
+    if target then wm("focus", { id = windows[target].id }) end
   end
   actions["swap_" .. dir] = function()
     local target = neighbour(dir)
@@ -807,7 +872,7 @@ for dir in pairs(DIRS) do
     if a and b then
       -- Moving a maximized window restores it first; it lands in its new tile.
       if maximized[focused] then
-        bones.publish("desktop/windows/restore", { id = windows[focused].id })
+        wm("restore", { id = windows[focused].id })
       end
       swap_leaves(a, b)
       apply()
@@ -842,7 +907,7 @@ function actions.stack_next()
   local next_id = leaf.stack[index % #leaf.stack + 1]
   show(leaf, next_id)
   apply()
-  bones.publish("desktop/windows/focus", { id = windows[next_id].id })
+  wm("focus", { id = windows[next_id].id })
 end
 
 -- Events -------------------------------------------------------------------
@@ -922,7 +987,7 @@ local function on_settled(event)
         -- Waiting first: one just restored ignores moves until it has settled.
         oversized[id] = true
         pending[id] = true
-        bones.publish("desktop/windows/move", { id = window.id, rect = tile, delay = REASK_MS })
+        wm("move", { id = window.id, rect = tile, delay = REASK_MS })
       end
     elseif tiled(id) and not maximized[id] and not same(event.rect, tile) then
       -- It came out smaller than asked, as a window just brought back from
@@ -931,7 +996,7 @@ local function on_settled(event)
       if (retries[id] or 0) < 2 then
         retries[id] = (retries[id] or 0) + 1
         pending[id] = true
-        bones.publish("desktop/windows/move", { id = window.id, rect = tile })
+        wm("move", { id = window.id, rect = tile })
       end
     else
       retries[id], oversized[id] = nil, nil
@@ -960,7 +1025,7 @@ local function on_overlay_clicked(event)
   end
   picking = first
   local at = badge_rect(rect)
-  bones.publish("desktop/overlay/menu", {
+  wm("menu", {
     id = "stack",
     items = items,
     at = { x = at.x, y = at.y + at.h + 4 },
@@ -978,7 +1043,7 @@ local function on_overlay_chosen(event)
   if not member then return end
   show(leaf, member)
   apply()
-  bones.publish("desktop/windows/focus", { id = windows[member].id })
+  wm("focus", { id = windows[member].id })
 end
 
 local function on_drag_started(event)
@@ -1049,25 +1114,25 @@ local function on_dragged(event)
 end
 
 local handlers = {
-  ["desktop/windows/opened"] = on_opened,
-  ["desktop/windows/closed"] = function(event)
+  [WM .. "window-opened"] = on_opened,
+  [WM .. "window-closed"] = function(event)
     places[key(event.id)] = nil
     forget(key(event.id))
   end,
-  ["desktop/windows/minimized"] = on_minimized,
-  ["desktop/windows/focused"] = function(event)
+  [WM .. "window-minimized"] = on_minimized,
+  [WM .. "window-focused"] = function(event)
     focused = key(event.id)
     uncover(focused)
     decorate()
   end,
-  ["desktop/windows/moved"] = on_moved,
-  ["desktop/windows/settled"] = on_settled,
-  ["desktop/overlay/clicked"] = on_overlay_clicked,
-  ["desktop/overlay/chosen"] = on_overlay_chosen,
-  ["desktop/windows/drag-started"] = on_drag_started,
-  ["desktop/windows/dragging"] = on_dragging,
-  ["desktop/windows/dragged"] = on_dragged,
-  ["desktop/windows/maximized"] = function(event)
+  [WM .. "window-moved"] = on_moved,
+  [WM .. "window-settled"] = on_settled,
+  [WM .. "overlay-clicked"] = on_overlay_clicked,
+  [WM .. "menu-chosen"] = on_overlay_chosen,
+  [WM .. "drag-started"] = on_drag_started,
+  [WM .. "dragging"] = on_dragging,
+  [WM .. "drag-ended"] = on_dragged,
+  [WM .. "window-maximized"] = function(event)
     local id = key(event.id)
     if not windows[id] then return end
     maximized[id] = event.maximized or nil
@@ -1094,7 +1159,7 @@ local handlers = {
       apply()
     end
   end,
-  ["desktop/monitors/changed"] = function(event)
+  [WM .. "monitors-changed"] = function(event)
     load_monitors(event.monitors)
     -- Layouts stay as they are, stacks included, and refit to their monitor.
     -- Only the windows of a monitor that went away move to another one, each
@@ -1126,7 +1191,7 @@ local handlers = {
     end
     apply()
   end,
-  ["desktop/hotkeys/pressed"] = function(event)
+  [WM .. "hotkey-pressed"] = function(event)
     if event.owner == bones.name and actions[event.id] then
       actions[event.id]()
     end
@@ -1135,28 +1200,38 @@ local handlers = {
 
 function on_message(topic, sender, payload)
   local handler = handlers[topic]
-  if handler then handler(bones.json.decode(payload)) end
+  if not handler then return end
+  local fields = bones.messages.decode(topic, payload)
+  if not fields then
+    bones.warn("ignored a malformed " .. topic)
+    return
+  end
+  if topic == WM .. "window-opened" then as_window(fields) else as_event(fields) end
+  handler(fields)
 end
 
 function init()
-  local reply, err = bones.send(QUERY, "")
+  local reply, err = bones.send("window-manager", "")
   if not reply then
-    bones.warn("cannot reach the desktop module: " .. tostring(err))
+    bones.warn("cannot reach the window manager: " .. tostring(err))
     return
   end
-  local snapshot = bones.json.decode(reply)
-  if not snapshot.capabilities.windows then
+  local snapshot = bones.messages.decode(WM .. "snapshot", reply)
+  for _, window in ipairs(snapshot.windows) do as_window(window) end
+  for _, monitor in ipairs(snapshot.monitors) do as_monitor(monitor) end
+  if snapshot.focused == 0 then snapshot.focused = nil end
+  if not (snapshot.list and snapshot.move_windows) then
     bones.warn("window management is not supported on " .. snapshot.platform .. "; the tiler does nothing here")
     return
   end
   -- Sent either way, so turning it off takes effect on the next start.
-  bones.publish("desktop/windows/trace", { on = TRACE })
+  wm("trace", { on = TRACE })
   load_monitors(snapshot.monitors)
   for topic in pairs(handlers) do bones.subscribe(topic) end
   for name, keys in pairs(setting("keys", {})) do
     if actions[name] then
       if keys ~= "" then
-        bones.publish("desktop/hotkeys/register", { id = name, keys = keys })
+        wm("register-hotkey", { id = name, keys = keys })
       end
     else
       bones.warn("unknown action in keys: " .. name)
@@ -1180,6 +1255,6 @@ end
 -- stop; give them back.
 function shutdown()
   for id in pairs(hidden) do
-    if windows[id] then bones.publish("desktop/windows/restore", { id = windows[id].id }) end
+    if windows[id] then wm("restore", { id = windows[id].id }) end
   end
 end

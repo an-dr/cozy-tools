@@ -16,3 +16,7 @@ The bus already makes guests and native modules indistinguishable, so a Lua gues
 
 - Rust functions bound directly into Lua: quicker to write and with no message hop, but tied to this app, not upstreamable, and with no sandbox boundary.
 - WASM extensions: already in bones, but a compiled `.wasm` cannot be edited in a text editor.
+
+## Since
+
+The Lua host moved into bones as `bones-module-lua`, behind the `lua` feature ([bones ADR-051](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-051-lua-guests-share-the-extension-contract.md)); cozy-tools uses it as `bones_kernel::lua`.

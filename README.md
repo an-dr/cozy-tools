@@ -28,7 +28,7 @@ Both verify the download's checksum, install into `~/.cozy-tools`, and add the a
 
 ## Quickstart
 
-1. Start Cozy Tools. The Tools window lists your Tools; on Windows a tray icon brings it back.
+1. Start Cozy Tools. The Tools window lists your Tools; its tray icon's menu brings it back.
 2. Select the tiler and press **Allow** to grant what it asks for.
 3. Open a few windows: the tiler arranges them on each monitor.
 
@@ -44,7 +44,7 @@ Default tiler hotkeys: `Alt+Arrow` moves focus, `Alt+Shift+Arrow` swaps with the
 
 ## Configuration
 
-- **App:** Start with Windows, Start in the tray, and updates are on the **cozy-tools settings** page, below the list of Tools.
+- **App:** Start when I sign in, Start in the tray, and updates are on the **cozy-tools settings** page, below the list of Tools.
 - **A Tool:** each Tool's **Settings** in the Tools window hold what its manifest declares; for the tiler, the gap, minimum size, active window frame (on or off, colour, thickness, corners), and hotkeys. Changes apply a moment after you make them.
 - **Tools folder:** `%APPDATA%\cozy-tools\tools` on Windows and `~/.config/cozy-tools/tools` on Linux; set `COZY_TOOLS_TOOLS_DIR` to use another. [crates/cozy-tools-tools/README.md](crates/cozy-tools-tools/README.md) describes a Tool's files.
 
@@ -52,7 +52,7 @@ If the tiler places a window wrongly, turn on **Trace window positions** under t
 
 ## Not yet supported
 
-- On Linux the core and the Tools window work, but the tiler reports that window management is not supported, and there is no tray icon.
+- On Linux the core and the Tools window work, but the tiler reports that window management is not supported. The tray icon needs a desktop with a StatusNotifierItem tray, such as KDE Plasma or COSMIC; elsewhere closing the window quits.
 
 ## Development
 
@@ -70,16 +70,13 @@ With [just](https://github.com/casey/just) installed, `just` lists shortcuts for
 
 ### Repository map
 
-| Path                        | Holds                                                                |
-| --------------------------- | -------------------------------------------------------------------- |
-| `apps/cozy-tools`           | The app: composition, Tools window, tray, installation, and its icon |
-| `apps/cozy-tools-launcher`  | The stable entry point that starts the newest installed version      |
-| `crates/cozy-tools-tools`   | The built-in Lua Tools, starting with the tiler                      |
-| `crates/cozy-tools-desktop` | Windows, monitors, hotkeys, and overlays on the bus                  |
-| `crates/bones-module-lua`   | The Lua host that runs Tools as bus guests                           |
-| `crates/bones-consent`      | Capability requests and the user's answers                           |
-| `xtask`                     | Release packaging                                                    |
-| `vendor/bones`              | The bones engine, as a git submodule                                 |
+| Path                       | Holds                                                                |
+| -------------------------- | -------------------------------------------------------------------- |
+| `apps/cozy-tools`          | The app: composition, Tools window, tray, installation, and its icon |
+| `apps/cozy-tools-launcher` | The stable entry point that starts the newest installed version      |
+| `crates/cozy-tools-tools`  | The built-in Lua Tools, starting with the tiler                      |
+| `xtask`                    | Release packaging                                                    |
+| `vendor/bones`             | The bones engine, as a git submodule                                 |
 
 ## Documentation
 

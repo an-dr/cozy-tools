@@ -17,3 +17,7 @@ The manifest asks and the user decides, so the guard is still set by the composi
 - Full trust: simplest, but a downloaded Tool could do anything.
 - Enforcing the manifest without asking: catches mistakes, not malice.
 - Consent inside the app only: simpler, but not reusable by bones or other apps.
+
+## Since
+
+The crate moved into bones as `bones-kernel-consent`, behind the `consent` feature ([bones ADR-050](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-050-guests-request-capabilities-and-the-user-grants-them.md)); cozy-tools uses it as `bones_kernel::consent`.

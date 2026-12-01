@@ -13,7 +13,7 @@ Seeing, changing, reloading, and trusting Tools. A Tool is a Lua script with its
 
 - **Actor**: Desktop user.
 - **Goal**: Have the app running without a window in the way.
-- **Flow**: Close the Tools window: the app keeps running in the tray, and so do its Tools. Double-click the tray icon, choose Show Tools, or launch the app again to bring the window back; Quit in the tray menu ends it. On the cozy-tools settings page of the Tools window, Start with Windows adds the app to the user's startup list, and Start in the tray makes that start open no window.
+- **Flow**: Close the Tools window: the app keeps running in the tray, and so do its Tools. Choose Show Tools in the tray menu, or launch the app again to bring the window back; Quit in the tray menu ends it. On the cozy-tools settings page of the Tools window, Start when I sign in starts the app with the user's session on Windows and Linux, and Start in the tray makes that start open no window.
 - **Success**: Closing the window never stops the Tools. A second launch never opens a second copy; it shows the running one, except when it is the startup entry starting an app that already runs. Quit stops everything.
 
 ## UC-TOOLS-02: Change a Tool and reload it

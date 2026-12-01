@@ -3,20 +3,16 @@
 // A release build is a desktop app, so Windows must not open a console behind it.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod autostart;
-mod background;
 mod builtins;
 mod capabilities;
-mod color;
 mod installation;
 mod paths;
 mod settings;
 mod tools_window;
-mod tray;
 
-use bones_consent::{Consent, Manifest, Status};
+use bones_kernel::consent::{Consent, Manifest, Status};
 use bones_kernel::logging::Logger;
-use bones_module_lua::{LuaHost, Permissions};
+use bones_kernel::lua::{LuaHost, Permissions};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -67,10 +63,10 @@ fn run() -> bones_kernel::Result<()> {
     // The startup entry names a path; write it again so a moved install heals.
     let app = settings.app();
     if app.autostart {
-        let _ = autostart::set(true, app.start_minimized);
+        let _ = installation::set_autostart(true, app.start_minimized);
     }
     // Written only while a Tool asks for it (the tiler's Diagnostics setting).
-    let trace = cozy_tools_desktop::Trace::new(data_dir.join("window-trace.jsonl"));
+    let trace = bones_kernel::window_manager::Trace::new(data_dir.join("window-trace.jsonl"));
 
     let mut lua = LuaHost::new(logger.clone()).guests_dir(&tools_dir);
     let mut startup = Vec::new();
@@ -82,8 +78,8 @@ fn run() -> bones_kernel::Result<()> {
         let deny = consent.deny_list(&tool, &manifest);
         denied.insert(tool.clone(), deny.clone());
         lua = lua.permissions(&tool, Permissions::deny(deny));
-        let values = bones_consent::values(&manifest.settings, &settings.chosen(&tool));
-        lua = lua.config(&tool, bones_consent::nest(&values));
+        let values = bones_kernel::consent::values(&manifest.settings, &settings.chosen(&tool));
+        lua = lua.config(&tool, bones_kernel::consent::nest(&values));
         let answered = matches!(consent.status(&tool, &manifest), Status::Answered { .. });
         if settings.enabled(&tool) && answered {
             startup.push(tool);
@@ -94,19 +90,30 @@ fn run() -> bones_kernel::Result<()> {
     let (update_tx, update_rx) = std::sync::mpsc::channel();
     let (result_tx, result_rx) = std::sync::mpsc::channel();
 
-    // The Wayland app id and X11 window class: matching the desktop entry's
-    // id lets COSMIC, GNOME, and KDE show the installed icon for the window.
-    sdl3::hint::set("SDL_APP_ID", installation::DESKTOP_ID);
     let kernel = bones_kernel::Kernel::new()
         .logger(logger.clone())
         .window(installation::NAME, 900, 600)
-        .renderer()
-        .upgrade(installation::config())
+        // Matches the desktop entry, so the desktop shows its icon for the window.
+        .app_id(installation::DESKTOP_ID)
+        // Closing hides the window to the tray; the tray's Quit ends the app.
+        .module(
+            bones_kernel::tray::Tray::new(
+                logger.clone(),
+                installation::ICON_PNG,
+                installation::NAME,
+            )
+            .close_to_tray(true)
+            .start_hidden(start_hidden),
+        )
+        .install(installation::config())
         .module(installation::UpdateBridge::new(update_rx, result_tx))
         // Before the Lua host, so Tools can query it during their own init.
         .module(
-            cozy_tools_desktop::Desktop::new(logger.clone(), cozy_tools_desktop::native_backend())
-                .trace(trace),
+            bones_kernel::window_manager::WindowManager::new(
+                logger.clone(),
+                bones_kernel::window_manager::native_backend(),
+            )
+            .trace(trace),
         )
         .module(lua)
         .ui()
@@ -123,8 +130,7 @@ fn run() -> bones_kernel::Result<()> {
                     requests: update_tx,
                     results: result_rx,
                 },
-            )
-            .start_in_tray(start_hidden),
+            ),
         ));
     match primary {
         Some(primary) => kernel.single_instance(primary).run(),

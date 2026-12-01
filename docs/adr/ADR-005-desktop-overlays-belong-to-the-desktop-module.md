@@ -16,3 +16,7 @@ It delivers the focus border without waiting for an engine change, beside the wi
 
 - Adding desktop overlays to bones first: the right long-term home, but it would block v1 on an engine release. The capability can move there later.
 - Full widget trees in overlays: more than a border needs.
+
+## Since
+
+The module moved into bones as `bones-module-window-manager`, behind the `window-manager` feature, with its messages as core `window-manager/*` messages ([bones ADR-053](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-053-window-management-is-mechanism-in-a-module.md)).

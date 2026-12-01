@@ -1,8 +1,8 @@
 //! The permanent entry point, installed at the install root as `cozy-tools`.
-//! All the work is `bones_launcher`'s: it starts the newest installed version.
+//! All the work is `bones_execs::launcher`'s: it starts the newest installed version.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use bones_launcher::report_error;
+use bones_execs::launcher::report_error;
 
 fn main() {
     let Some(install_dir) = std::env::current_exe()
@@ -18,7 +18,7 @@ fn main() {
     } else {
         "cozy-tools-app"
     };
-    if let Err(error) = bones_launcher::run(app, &install_dir, &args) {
+    if let Err(error) = bones_execs::launcher::run(app, &install_dir, &args) {
         report_error(&format!("{error}\n"));
         std::process::exit(1);
     }

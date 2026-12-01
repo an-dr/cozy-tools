@@ -17,3 +17,7 @@ Matching the WASM host means a Tool author learns one model and bones can adopt 
 - LuaJIT: faster, but its standard library and FFI reach files, processes, and native code.
 - piccolo, a Lua written in Rust: pure Rust, but still experimental.
 - Rhai: easy to embed from Rust, but less familiar to Tool authors than Lua and with a smaller ecosystem.
+
+## Since
+
+The Lua host moved into bones as `bones-module-lua`, behind the `lua` feature ([bones ADR-051](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-051-lua-guests-share-the-extension-contract.md)); cozy-tools uses it as `bones_kernel::lua`.

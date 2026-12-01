@@ -16,3 +16,7 @@ Platform code and its edge cases, such as invisible frame borders and elevated w
 
 - The whole tiler in Rust: faster, but changing the layout would need a rebuild.
 - Raw OS calls exposed to Lua: breaks the sandbox and repeats platform work in every Tool.
+
+## Since
+
+The module moved into bones as `bones-module-window-manager`, behind the `window-manager` feature, with its messages as core `window-manager/*` messages ([bones ADR-053](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-053-window-management-is-mechanism-in-a-module.md)).

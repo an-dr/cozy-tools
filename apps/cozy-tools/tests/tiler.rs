@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use bones_kernel::bus::{Bus, Envelope, Handler, Module, ModuleContext, Registry, ServiceRegistry};
 use bones_kernel::logging::Logger;
-use bones_module_lua::{GuestState, LuaControl, LuaHost};
-use cozy_tools_desktop::protocol::{
+use bones_kernel::lua::{GuestState, LuaControl, LuaHost};
+use bones_kernel::window_manager::model::{
     Capabilities, Id, Monitor, Overlay, Point, Rect, Snapshot, WindowInfo,
 };
-use cozy_tools_desktop::{Backend, Desktop, Hotkey, RawEvent, Unsupported};
+use bones_kernel::window_manager::{Backend, Hotkey, RawEvent, Unsupported, WindowManager};
 
 const WORK: Rect = Rect {
     x: 0,
@@ -44,7 +44,7 @@ struct Screen {
     /// The window each badge was asked to sit above.
     attached: Vec<Id>,
     /// Popup menus asked for: key, items, and where.
-    menus: Vec<(u32, Vec<cozy_tools_desktop::MenuItem>, Point)>,
+    menus: Vec<(u32, Vec<bones_kernel::window_manager::MenuItem>, Point)>,
     /// Sizes windows refuse to go below, as real apps do.
     minimums: std::collections::HashMap<Id, (i32, i32)>,
     /// Windows maximized now; restoring one ends that, as on Windows.
@@ -60,9 +60,13 @@ impl Backend for Fake {
         let screen = self.0.lock().unwrap();
         Snapshot {
             capabilities: Capabilities {
-                windows: true,
+                list: true,
+                move_windows: true,
+                focus: true,
+                minimize: true,
                 hotkeys: true,
                 overlays: true,
+                menus: true,
             },
             platform: "fake".into(),
             windows: screen.windows.clone(),
@@ -137,7 +141,13 @@ impl Backend for Fake {
             }
         }
     }
-    fn show_menu(&mut self, key: u32, items: &[cozy_tools_desktop::MenuItem], at: Point, _: &str) {
+    fn show_menu(
+        &mut self,
+        key: u32,
+        items: &[bones_kernel::window_manager::MenuItem],
+        at: Point,
+        _: &str,
+    ) {
         self.0.lock().unwrap().menus.push((key, items.to_vec(), at));
     }
     fn minimize(&mut self, id: Id) -> Result<(), String> {
@@ -178,7 +188,7 @@ fn window(id: Id) -> WindowInfo {
 
 struct World {
     bus: Bus,
-    desktop: Arc<Mutex<Desktop>>,
+    desktop: Arc<Mutex<WindowManager>>,
     lua: LuaHost,
     control: LuaControl,
     screen: Arc<Mutex<Screen>>,
@@ -198,36 +208,40 @@ fn world(backend: Option<Box<dyn Backend>>, initial: &[Id]) -> World {
     services.provide(bus.clone()).unwrap();
     services.provide(registry.clone()).unwrap();
 
-    let mut desktop = Desktop::new(Logger::default(), backend);
+    let mut desktop = WindowManager::new(Logger::default(), backend);
     desktop
         .init(&mut ModuleContext::new(&mut services))
         .unwrap();
     let desktop = Arc::new(Mutex::new(desktop));
     // Stand in for the kernel: give the module its endpoint and topics.
     let target = desktop.clone();
-    let endpoint = bus.register("desktop", move |envelope: &Envelope| {
+    let endpoint = bus.register("window-manager-bus", move |envelope: &Envelope| {
         target.lock().unwrap().handle(envelope);
     });
     for topic in [
-        "desktop/windows/move",
-        "desktop/windows/focus",
-        "desktop/windows/minimize",
-        "desktop/windows/restore",
-        "desktop/hotkeys/*",
-        "desktop/overlay/*",
+        "window-manager/move",
+        "window-manager/focus",
+        "window-manager/minimize",
+        "window-manager/restore",
+        "window-manager/trace",
+        "window-manager/register-hotkey",
+        "window-manager/unregister-hotkey",
+        "window-manager/set-overlay",
+        "window-manager/clear-overlay",
+        "window-manager/menu",
         "core/lifecycle",
     ] {
         endpoint.subscribe(topic);
     }
     std::mem::forget(endpoint);
 
-    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
-    let mut defaults = bones_consent::values(&manifest.settings, &Default::default());
+    let manifest = bones_kernel::consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
+    let mut defaults = bones_kernel::consent::values(&manifest.settings, &Default::default());
     // Ask a too-large window again at once rather than a second later.
     defaults.insert("reask_ms".into(), serde_json::json!(0));
     let mut lua = LuaHost::new(Logger::default())
         .guests_dir(tools_dir())
-        .config("tiler", bones_consent::nest(&defaults))
+        .config("tiler", bones_kernel::consent::nest(&defaults))
         .startup(["tiler".to_string()])
         .budgets(Duration::from_secs(2), Duration::from_millis(500));
     let control = lua.control();
@@ -936,12 +950,12 @@ fn a_setting_from_the_manifest_reaches_the_tiler() {
     world.event(RawEvent::Focused(1));
     assert!(world.screen.lock().unwrap().overlay.is_some());
     // The user turns the active window frame off in the Tools window.
-    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
+    let manifest = bones_kernel::consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
     let chosen = [("border.enabled".to_string(), serde_json::json!(false))].into();
-    let values = bones_consent::values(&manifest.settings, &chosen);
+    let values = bones_kernel::consent::values(&manifest.settings, &chosen);
     world
         .control
-        .set_config("tiler", bones_consent::nest(&values));
+        .set_config("tiler", bones_kernel::consent::nest(&values));
     world.frame();
     world.event(RawEvent::Focused(2));
     assert_eq!(world.screen.lock().unwrap().overlay, None);
@@ -1077,15 +1091,15 @@ fn a_window_moved_out_of_a_stack_onto_the_middle_of_a_tile_joins_that_tile() {
 
 /// Gives the tiler these settings over its defaults, as the Tools window does.
 fn configure(world: &mut World, chosen: &[(&str, serde_json::Value)]) {
-    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
+    let manifest = bones_kernel::consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
     let chosen = chosen
         .iter()
         .map(|(key, value)| (key.to_string(), value.clone()))
         .collect();
-    let values = bones_consent::values(&manifest.settings, &chosen);
+    let values = bones_kernel::consent::values(&manifest.settings, &chosen);
     world
         .control
-        .set_config("tiler", bones_consent::nest(&values));
+        .set_config("tiler", bones_kernel::consent::nest(&values));
     world.frame();
 }
 

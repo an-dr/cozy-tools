@@ -1,13 +1,13 @@
 //! This app's install identity, desktop registration, and the bridge between
-//! the screens and the bones upgrade module, which does the actual work.
+//! the screens and the bones install module, which does the actual work.
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
 use bones_kernel::bus::{Bus, Envelope, Handler, Module, ModuleContext};
-use bones_kernel::desktop::{Integration, Locations};
-use bones_kernel::messages::upgrader::{Action, Outcome, Request, Result as UpgradeResult};
+use bones_kernel::install::{AppIdentity, InstallConfig, InstallModule, ReleaseSource};
+use bones_kernel::install::{Integration, Locations};
+use bones_kernel::messages::install::{Action, Outcome, Request, Result as InstallResult};
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
-use bones_kernel::upgrade::{AppIdentity, ReleaseSource, UpgradeConfig, UpgradeModule};
 
 /// The app icon: desktop registration installs it, and the tray shows it.
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
@@ -27,24 +27,31 @@ fn identity() -> AppIdentity {
     }
 }
 
-pub fn config() -> UpgradeConfig {
+pub fn config() -> InstallConfig {
     let source = ReleaseSource::GitHub {
         owner: "an-dr".into(),
         repo: "cozy-tools".into(),
         app: "cozy-tools".into(),
     };
-    UpgradeConfig::new(identity(), source, VERSION)
+    let config = InstallConfig::new(identity(), source, VERSION);
+    match integration() {
+        Ok((integration, _)) => config.integration(integration),
+        Err(_) => config,
+    }
 }
 
 pub fn install_dir() -> Option<PathBuf> {
-    UpgradeModule::new(config()).install_dir()
+    InstallModule::new(InstallConfig::new(
+        identity(),
+        ReleaseSource::Url(String::new()),
+        VERSION,
+    ))
+    .install_dir()
 }
 
 /// What a login should start: the installed launcher, whose path survives
-/// updates, or the running program when it is not installed. Only Windows
-/// sets up starting with the session.
-#[cfg(windows)]
-pub fn startup_exe() -> Option<PathBuf> {
+/// updates, or the running program when it is not installed.
+fn startup_exe() -> Option<PathBuf> {
     if running_installed() {
         install_dir().map(|dir| dir.join(identity().launcher_exe()))
     } else {
@@ -63,12 +70,17 @@ pub fn running_installed() -> bool {
 /// Updates the entry point to the launcher this version carries.
 pub fn refresh_launcher() {
     if running_installed() {
-        let _ = UpgradeModule::new(config()).refresh_launcher();
+        let _ = InstallModule::new(config()).refresh_launcher();
     }
 }
 
 fn integration() -> Result<(Integration<'static>, Locations), String> {
     let dir = install_dir().ok_or("Could not find the install folder.")?;
+    // The launcher path survives updates; a version folder's does not.
+    integration_for(dir.join(identity().launcher_exe()))
+}
+
+fn integration_for(executable: PathBuf) -> Result<(Integration<'static>, Locations), String> {
     let locations =
         Locations::for_current_user().ok_or("Registration is not available on this system.")?;
     Ok((
@@ -76,46 +88,67 @@ fn integration() -> Result<(Integration<'static>, Locations), String> {
             id: DESKTOP_ID,
             name: NAME,
             comment: "Desktop tools you edit in Lua",
-            open_label: "Open in cozy-tools",
+            open_label: Some("Open in cozy-tools"),
             categories: "Utility;",
-            // The launcher path survives updates; a version folder's does not.
-            executable: dir.join(identity().launcher_exe()),
+            executable,
             icon_png: ICON_PNG,
         },
         locations,
     ))
 }
 
+/// Starts the app with the user's session, in the tray when `minimized`, or
+/// stops doing so. Writing it again heals an entry whose program moved.
+pub fn set_autostart(enabled: bool, minimized: bool) -> Result<(), String> {
+    let program = startup_exe().ok_or("Could not find this program's file.")?;
+    let (integration, locations) = integration_for(program)?;
+    let args: &[&str] = if minimized { &["--minimized"] } else { &[] };
+    bones_kernel::install::set_autostart(&integration, &locations, enabled.then_some(args))
+}
+
 pub fn register() -> Result<(), String> {
     let (integration, locations) = integration()?;
-    bones_kernel::desktop::register(&integration, &locations).map_err(|e| e.to_string())
+    bones_kernel::install::register(&integration, &locations).map_err(|e| e.to_string())
 }
 
 pub fn unregister() -> Result<(), String> {
     let (integration, locations) = integration()?;
-    bones_kernel::desktop::unregister(&integration, &locations).map_err(|e| e.to_string())
+    bones_kernel::install::unregister(&integration, &locations).map_err(|e| e.to_string())
 }
 
 pub fn is_registered() -> bool {
-    integration().is_ok_and(|(i, l)| bones_kernel::desktop::is_registered(&i, &l))
+    integration().is_ok_and(|(i, l)| bones_kernel::install::is_registered(&i, &l))
 }
 
 /// `--install` and `--uninstall`, for the install scripts. `None` means start the app.
 pub fn command_line(args: &[String]) -> Option<Result<String, String>> {
     match args.first().map(String::as_str) {
-        Some("--install") => Some(UpgradeModule::new(config()).install().and_then(|_| {
+        Some("--install") => Some(InstallModule::new(config()).install().and_then(|_| {
             register()?;
             Ok(format!(
                 "Installed to {}",
                 install_dir().unwrap_or_default().display()
             ))
         })),
-        Some("--uninstall") => Some(unregister().map(|()| {
-            format!(
-                "Removed from the application list. Delete {} to finish.",
-                install_dir().unwrap_or_default().display()
-            )
-        })),
+        Some("--uninstall") => Some(if running_installed() {
+            set_autostart(false, false)
+                .and_then(|()| unregister())
+                .map(|()| {
+                    format!(
+                    "Removed from the application list. Close this app, then delete {} to finish.",
+                    install_dir().unwrap_or_default().display()
+                )
+                })
+        } else {
+            InstallModule::new(config()).uninstall().map(|removed| {
+                if removed {
+                    "Removed the installed application."
+                } else {
+                    "No installation was found."
+                }
+                .into()
+            })
+        }),
         _ => None,
     }
 }
@@ -159,7 +192,7 @@ impl Module for UpdateBridge {
                 .ok_or("the kernel provides no bus")?
                 .clone(),
         );
-        ctx.subscribe(UpgradeResult::TOPIC);
+        ctx.subscribe(InstallResult::TOPIC);
         Ok(())
     }
 
@@ -184,7 +217,7 @@ impl Module for UpdateBridge {
 
 impl Handler for UpdateBridge {
     fn handle(&mut self, envelope: &Envelope) {
-        let Ok(result) = UpgradeResult::decode(&envelope.payload) else {
+        let Ok(result) = InstallResult::decode(&envelope.payload) else {
             return;
         };
         let state = match result.outcome {
@@ -194,6 +227,7 @@ impl Handler for UpdateBridge {
             Outcome::Installed { .. } => UpdateState::Installed,
             Outcome::Failed { reason } => UpdateState::Failed(reason.into()),
             Outcome::LastApplied { .. } => return,
+            Outcome::Registered { .. } => return,
         };
         let _ = self.results.send(state);
     }

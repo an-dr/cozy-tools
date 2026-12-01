@@ -1,6 +1,5 @@
 //! Embeds the app icon into the launcher, the executable Explorer, the
-//! taskbar, and Start Menu shortcuts point at. bones-launcher's own build
-//! script only reaches its own binary, not this one.
+//! taskbar, and Start Menu shortcuts point at.
 fn main() {
     let icon = "../cozy-tools/assets/icon.ico";
     println!("cargo:rerun-if-changed={icon}");

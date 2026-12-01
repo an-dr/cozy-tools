@@ -1,33 +1,33 @@
 //! The Tools window (UC-TOOLS-01 to 05): every Tool with its state, an
 //! enable switch, the consent prompt when one waits, and the selected Tool's
 //! last error and log. Each frame it describes itself as a bones widget tree.
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bones_consent::{Consent, Kind, Manifest, PromptAnswer, Setting, Status};
+use bones_kernel::consent::{Consent, Kind, Manifest, PromptAnswer, Setting, Status};
 use bones_kernel::exit::ExitRequest;
+use bones_kernel::lua::{GuestState, LuaControl, Permissions};
+use bones_kernel::messages::install::Action;
 use bones_kernel::messages::ui::kinds::{
-    Button, Checkbox, Fit, Heading, Image, Label, Select, Selectable, Separator, Slider, Space,
+    Button, Checkbox, ColorPicker, Heading, Label, Select, Selectable, Separator, Slider, Space,
     Strong, TextEdit, Weak,
 };
 use bones_kernel::messages::ui::{Event, Layout, Node, PanelSide, Root, Spec, WidgetProps};
-use bones_kernel::messages::upgrader::Action;
 use bones_kernel::messages::Message;
 use bones_kernel::ui::{Frame, UiView};
 use bones_kernel::window_control::WindowControl;
-use bones_module_lua::{GuestState, LuaControl, Permissions};
 use serde_json::Value;
 
-use crate::autostart;
-use crate::background::Background;
-use crate::color;
 use crate::installation::{self, UpdateState};
 use crate::settings::{AppSettings, Settings};
-use crate::tray::{Tray, TrayAction};
 
 /// The module name, under which bones shows this window's trees.
 pub const NAME: &str = "cozy-tools";
+
+const TRAY_SHOW: &str = "show";
+const TRAY_RELOAD: &str = "reload";
+const TRAY_QUIT: &str = "quit";
 
 const RELOAD: u32 = 1;
 const OPEN_FOLDER: u32 = 2;
@@ -44,35 +44,26 @@ const SELECT: u32 = 0;
 const PROMPT: u32 = 0; // the prompt's buttons are +1 (allow) and +2 (refuse)
 const ENABLE: u32 = 3;
 /// Each Tool's settings own `TOOL_IDS` ids from here. Each setting takes
-/// `SLOT_IDS` of them for its controls (a colour needs a field, three
-/// sliders, and its preset swatches); the section tabs and the reset button
-/// sit after the last slot.
+/// `SLOT_IDS` of them for its controls (a colour takes a field and a
+/// picker); the section tabs and the reset button sit after the last slot.
 const SETTINGS: u32 = 100_000;
 const TOOL_IDS: u32 = 8000;
-const SLOT_IDS: u32 = 16;
+const SLOT_IDS: u32 = 4;
 const MAX_SLOTS: usize = 490;
-const SECTION_TAB: u32 = 7900;
+const SECTION_TABS: u32 = 7900;
 const RESET: u32 = 7999;
-/// The Overview and Settings tabs are in each Tool row's own ids.
-const TAB_OVERVIEW: u32 = 4;
-const TAB_SETTINGS: u32 = 5;
-const SWATCH: f32 = 22.0;
+/// The Overview and Settings pages of a Tool.
+const PAGES: u32 = 4;
 /// The section a setting without one belongs to.
 const GENERAL: &str = "General";
 /// A changed setting reaches its Tool after this long without another
 /// change, so dragging a slider reloads the Tool once, not on every frame.
 const SETTLE: Duration = Duration::from_millis(400);
 
-/// The channels to the update bridge, which talks to the bones upgrade module.
+/// The channels to the update bridge, which talks to the bones install module.
 pub struct Updates {
     pub requests: std::sync::mpsc::Sender<Action>,
     pub results: std::sync::mpsc::Receiver<UpdateState>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Overview,
-    Settings,
 }
 
 pub struct ToolsWindow {
@@ -91,18 +82,6 @@ pub struct ToolsWindow {
     /// The Tool names in row order at the last frame.
     rows: Vec<String>,
     selected: Option<String>,
-    /// Keeps the window alive in the tray when it is closed.
-    background: Background,
-    /// Which tab each Tool shows.
-    tabs: HashMap<String, Tab>,
-    /// Which section of settings each Tool shows.
-    sections: HashMap<String, String>,
-    /// The last hue chosen per colour, which grey colours cannot tell.
-    hues: HashMap<String, f32>,
-    /// Colour swatches uploaded as images, by handle; the wanted ones are
-    /// those this frame's tree shows.
-    swatches: HashSet<u32>,
-    swatches_wanted: HashSet<u32>,
     /// The hotkey setting waiting for the user to press its keys: Tool and key.
     recording: Option<(String, String)>,
     /// Text the user is typing into a setting, by `tool/key`, until it is reset.
@@ -114,7 +93,6 @@ pub struct ToolsWindow {
     /// Built-in files the user edited that have a newer version beside them.
     offered: Vec<String>,
     notice: Option<String>,
-    tray: Option<Tray>,
     window: Option<WindowControl>,
     exit: Option<ExitRequest>,
 }
@@ -142,27 +120,14 @@ impl ToolsWindow {
             rows: Vec::new(),
             selected: None,
             recording: None,
-            background: Background::new(false),
-            tabs: HashMap::new(),
-            sections: HashMap::new(),
-            hues: HashMap::new(),
-            swatches: HashSet::new(),
-            swatches_wanted: HashSet::new(),
             drafts: HashMap::new(),
             refused: HashMap::new(),
             unapplied: None,
             offered,
             notice: None,
-            tray: None,
             window: None,
             exit: None,
         }
-    }
-
-    /// Hides the window as soon as it exists: the app was started for the tray.
-    pub fn start_in_tray(mut self, hidden: bool) -> Self {
-        self.background = Background::new(hidden);
-        self
     }
 
     fn manifest(&mut self, tool: &str) -> Result<Manifest, String> {
@@ -206,8 +171,9 @@ impl ToolsWindow {
 
     /// Gives the Tool its settings: the declared defaults under what the user chose.
     fn send_config(&self, tool: &str, manifest: &Manifest) {
-        let values = bones_consent::values(&manifest.settings, &self.settings.chosen(tool));
-        self.control.set_config(tool, bones_consent::nest(&values));
+        let values = bones_kernel::consent::values(&manifest.settings, &self.settings.chosen(tool));
+        self.control
+            .set_config(tool, bones_kernel::consent::nest(&values));
     }
 
     /// Applies settings that changed and then stayed still.
@@ -256,12 +222,6 @@ impl ToolsWindow {
             self.unapplied = Some((tool, Instant::now()));
             return;
         }
-        if offset >= SECTION_TAB {
-            if let Some(name) = section_names(&specs).get((offset - SECTION_TAB) as usize) {
-                self.sections.insert(tool, name.clone());
-            }
-            return;
-        }
         let (slot, part) = ((offset / SLOT_IDS) as usize, offset % SLOT_IDS);
         let Some(setting) = specs.get(slot) else {
             return;
@@ -279,40 +239,14 @@ impl ToolsWindow {
             return;
         }
         let draft_key = format!("{tool}/{}", setting.key);
-        let proposed = if setting.kind == Kind::Color && part > 0 {
-            // A slider or a preset swatch: the colour changes, so the text
-            // the user typed no longer says what it is.
-            let current = bones_consent::values(&specs, &self.settings.chosen(&tool));
-            let rgb = current
-                .get(&setting.key)
-                .and_then(Value::as_str)
-                .and_then(color::parse)
-                .unwrap_or([0; 3]);
-            let (hue, saturation, value) = self.hsv(&draft_key, rgb);
-            let rgb = match (part, event) {
-                (1, Event::ValueChanged { value: v, .. }) => {
-                    self.hues.insert(draft_key.clone(), *v);
-                    color::from_hsv(*v, saturation, value)
-                }
-                (2, Event::ValueChanged { value: v, .. }) => {
-                    color::from_hsv(hue, *v / 100.0, value)
-                }
-                (3, Event::ValueChanged { value: v, .. }) => {
-                    color::from_hsv(hue, saturation, *v / 100.0)
-                }
-                (4.., Event::Clicked { .. }) => {
-                    match color::PRESETS
-                        .get(part as usize - 4)
-                        .and_then(|p| color::parse(p))
-                    {
-                        Some(rgb) => rgb,
-                        None => return,
-                    }
-                }
-                _ => return,
+        let proposed = if setting.kind == Kind::Color && part == 1 {
+            // The picker: the colour changes, so the text the user typed no
+            // longer says what it is.
+            let Event::Changed { text, .. } = event else {
+                return;
             };
             self.drafts.remove(&draft_key);
-            serde_json::json!(color::hex(rgb))
+            serde_json::json!(text)
         } else {
             match event {
                 Event::Toggled { on, .. } => serde_json::json!(on),
@@ -339,8 +273,8 @@ impl ToolsWindow {
         let draft_key = format!("{tool}/{}", setting.key);
         let checked = setting.accept(&proposed).and_then(|value| match &value {
             Value::String(text) if setting.kind == Kind::Keys && !text.is_empty() => {
-                cozy_tools_desktop::Hotkey::parse(text)?;
-                let current = bones_consent::values(specs, &self.settings.chosen(&tool));
+                bones_kernel::window_manager::Hotkey::parse(text)?;
+                let current = bones_kernel::consent::values(specs, &self.settings.chosen(&tool));
                 let taken = specs.iter().find(|other| {
                     other.kind == Kind::Keys
                         && other.key != setting.key
@@ -369,11 +303,11 @@ impl ToolsWindow {
 
     /// While a hotkey setting listens, reads the keyboard once per frame.
     fn poll_recording(&mut self) {
-        use cozy_tools_desktop::Capture;
+        use bones_kernel::window_manager::Capture;
         let Some((tool, key)) = self.recording.clone() else {
             return;
         };
-        let text = match cozy_tools_desktop::capture_hotkey() {
+        let text = match bones_kernel::window_manager::capture_hotkey() {
             Capture::Waiting => return,
             Capture::Combo(text) => text,
             Capture::Cleared => String::new(),
@@ -390,52 +324,11 @@ impl ToolsWindow {
         }
     }
 
-    /// Hue, saturation, and brightness of a colour; a grey keeps the hue the
-    /// user last chose, which its red, green, and blue cannot tell.
-    fn hsv(&self, key: &str, rgb: [u8; 3]) -> (f32, f32, f32) {
-        let (hue, saturation, value) = color::to_hsv(rgb);
-        if saturation < 0.01 || value < 0.01 {
-            (
-                self.hues.get(key).copied().unwrap_or(hue),
-                saturation,
-                value,
-            )
-        } else {
-            (hue, saturation, value)
-        }
-    }
-
-    /// A square of one colour, shown by an uploaded image. Clicking it reports
-    /// `Clicked` with `id` unless that is 0.
-    fn swatch(&mut self, rgb: [u8; 3], size: f32, id: u32) -> Node {
-        let handle = ((u32::from(rgb[0]) << 16) | (u32::from(rgb[1]) << 8) | u32::from(rgb[2])) + 1;
-        self.swatches_wanted.insert(handle);
-        Image {
-            handle,
-            width: size,
-            height: size,
-            fit: Fit::Fill,
-            corner: 5.0,
-        }
-        .node(id)
-    }
-
-    /// Uploads the swatches the tree now shows and drops those it stopped showing.
-    fn sync_swatches(&mut self, frame: &mut Frame<'_>) {
-        for handle in self.swatches_wanted.difference(&self.swatches) {
-            let rgb = handle - 1;
-            let pixel = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
-            frame.set_image(*handle, 2, 2, pixel.repeat(4));
-        }
-        for handle in self.swatches.difference(&self.swatches_wanted) {
-            frame.free_image(*handle);
-        }
-        self.swatches = std::mem::take(&mut self.swatches_wanted);
-    }
-
     /// The controls of one setting, in a card.
     fn setting_card(&mut self, tool: &str, id: u32, setting: &Setting, value: &Value) -> Node {
         let draft_key = format!("{tool}/{}", setting.key);
+        // Only typed text is refused; the field shows why.
+        let refused = self.refused.get(&draft_key).cloned().unwrap_or_default();
         let title = || {
             Strong {
                 text: setting.title().into(),
@@ -452,24 +345,19 @@ impl ToolsWindow {
                 .node(id),
             ),
             Kind::Int | Kind::Number => {
-                let number = value.as_f64().unwrap_or(0.0);
-                let shown = if number.fract() == 0.0 {
-                    format!("{number}")
-                } else {
-                    format!("{number:.2}")
-                };
+                // The slider shows the value, with the setting's unit after it.
                 let (min, max) = setting.range();
-                card.push(
-                    Strong {
-                        text: format!("{} · {shown}", setting.title()),
-                    }
-                    .node(0),
-                );
+                card.push(title());
                 card.push(
                     Slider {
-                        value: number as f32,
+                        value: value.as_f64().unwrap_or(0.0) as f32,
                         min: min as f32,
                         max: max as f32,
+                        suffix: if setting.unit.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" {}", setting.unit)
+                        },
                     }
                     .node(id),
                 );
@@ -528,69 +416,27 @@ impl ToolsWindow {
                     .cloned()
                     .unwrap_or_else(|| value.as_str().unwrap_or_default().to_string());
                 card.push(title());
-                card.push(TextEdit::new(text).node(id));
+                card.push(TextEdit::new(text).error(refused).node(id));
             }
             Kind::Color => {
-                let rgb = value.as_str().and_then(color::parse).unwrap_or([0; 3]);
                 let text = self
                     .drafts
                     .get(&draft_key)
                     .cloned()
                     .unwrap_or_else(|| value.as_str().unwrap_or_default().to_string());
-                let (hue, saturation, brightness) = self.hsv(&draft_key, rgb);
                 card.push(title());
                 card.push(Node::container(
                     Layout::Horizontal,
                     vec![
-                        self.swatch(rgb, 2.0 * SWATCH, 0),
-                        TextEdit::new(text).node(id),
+                        ColorPicker {
+                            color: value.as_str().unwrap_or_default().to_string(),
+                            alpha: false,
+                        }
+                        .node(id + 1),
+                        TextEdit::new(text).error(refused).node(id),
                     ],
                 ));
-                let presets = color::PRESETS
-                    .iter()
-                    .enumerate()
-                    .map(|(i, preset)| {
-                        let rgb = color::parse(preset).unwrap_or([0; 3]);
-                        self.swatch(rgb, SWATCH, id + 4 + i as u32)
-                    })
-                    .collect();
-                card.push(Node::container(Layout::Wrap, presets));
-                for (part, name, shown, now, max) in [
-                    (1, "Hue", format!("{hue:.0}°"), hue, 360.0),
-                    (
-                        2,
-                        "Saturation",
-                        format!("{:.0}%", saturation * 100.0),
-                        saturation * 100.0,
-                        100.0,
-                    ),
-                    (
-                        3,
-                        "Brightness",
-                        format!("{:.0}%", brightness * 100.0),
-                        brightness * 100.0,
-                        100.0,
-                    ),
-                ] {
-                    card.push(
-                        Weak {
-                            text: format!("{name} {shown}"),
-                        }
-                        .node(0),
-                    );
-                    card.push(
-                        Slider {
-                            value: now,
-                            min: 0.0,
-                            max,
-                        }
-                        .node(id + part),
-                    );
-                }
             }
-        }
-        if let Some(why) = self.refused.get(&draft_key) {
-            card.push(Strong { text: why.clone() }.node(0));
         }
         if !setting.description.is_empty() {
             card.push(
@@ -603,41 +449,40 @@ impl ToolsWindow {
         Node::container(Layout::Frame, card)
     }
 
-    /// The Settings tab: a sub-tab for each section, and the selected
-    /// section's settings, one card each.
+    /// The Settings page: a tab for each section, each holding its
+    /// settings, one card each, and the reset button below.
     fn settings_section(&mut self, tool: &str, index: u32, specs: &[Setting]) -> Vec<Node> {
         let sections = section_names(specs);
-        let selected = self
-            .sections
-            .get(tool)
-            .filter(|name| sections.contains(name))
-            .or(sections.first())
-            .cloned()
-            .unwrap_or_default();
         let base = SETTINGS + index * TOOL_IDS;
-        let mut nodes = Vec::new();
-        if sections.len() > 1 {
-            let tabs = sections
-                .iter()
-                .enumerate()
-                .map(|(i, name)| {
-                    Selectable {
-                        label: name.clone(),
-                        selected: *name == selected,
-                    }
-                    .node(base + SECTION_TAB + i as u32)
-                })
-                .collect();
-            nodes.push(Node::container(Layout::Wrap, tabs));
-            nodes.push(Space { amount: 4.0 }.node(0));
-        }
-        let current = bones_consent::values(specs, &self.settings.chosen(tool));
+        let current = bones_kernel::consent::values(specs, &self.settings.chosen(tool));
+        let mut pages: Vec<Vec<Node>> = sections.iter().map(|_| Vec::new()).collect();
         for (slot, setting) in specs.iter().enumerate().take(MAX_SLOTS) {
-            if section_of(setting) != selected {
-                continue;
-            }
+            let page = sections
+                .iter()
+                .position(|name| name == section_of(setting))
+                .unwrap_or(0);
             let value = current[&setting.key].clone();
-            nodes.push(self.setting_card(tool, base + slot as u32 * SLOT_IDS, setting, &value));
+            pages[page].push(self.setting_card(
+                tool,
+                base + slot as u32 * SLOT_IDS,
+                setting,
+                &value,
+            ));
+        }
+        let mut nodes = Vec::new();
+        if pages.len() > 1 {
+            let pages = sections
+                .iter()
+                .zip(pages)
+                .map(|(name, cards)| page(name, cards))
+                .collect();
+            nodes.push(Node::Container {
+                id: base + SECTION_TABS,
+                layout: Layout::Tabs,
+                children: pages,
+            });
+        } else {
+            nodes.extend(pages.into_iter().flatten());
         }
         nodes.push(Space { amount: 4.0 }.node(0));
         nodes.push(Button::new("Reset all settings to defaults").node(base + RESET));
@@ -674,24 +519,50 @@ impl ToolsWindow {
         }
     }
 
-    fn handle_tray(&mut self) {
-        let Some(tray) = &self.tray else { return };
-        for action in tray.actions() {
-            match action {
-                TrayAction::Show => {
-                    self.background.show();
-                    if let Some(window) = &self.window {
-                        let _ = window.raise();
-                    }
-                }
-                TrayAction::ReloadAll => self.reload_all(),
-                TrayAction::Quit => {
-                    self.background.allow_close();
-                    if let Some(exit) = &self.exit {
-                        exit.request();
-                    }
+    /// The tray menu, set once: bones' tray module shows it.
+    fn publish_tray_menu(bus: &bones_kernel::bus::Bus) {
+        use bones_kernel::messages::tray::{Item, ItemKind, Menu};
+        use bones_kernel::messages::{EncodeMessage, Message};
+        let item = |id, label| Item {
+            id,
+            label,
+            kind: ItemKind::Action,
+            checked: false,
+            enabled: true,
+        };
+        let menu = Menu {
+            tooltip: NAME,
+            items: vec![
+                item(TRAY_SHOW, "Show Tools"),
+                item(TRAY_RELOAD, "Reload all Tools"),
+                item(TRAY_QUIT, "Quit"),
+            ],
+        };
+        bus.publish(bones_kernel::bus::Envelope {
+            topic: Menu::TOPIC.into(),
+            sender: NAME.into(),
+            correlation: None,
+            payload: menu.encode(),
+        });
+    }
+
+    /// Brings the window back from the tray, in front.
+    fn show_window(&self) {
+        if let Some(window) = &self.window {
+            let _ = window.raise();
+        }
+    }
+
+    fn on_tray_pick(&mut self, id: &str) {
+        match id {
+            TRAY_SHOW => self.show_window(),
+            TRAY_RELOAD => self.reload_all(),
+            TRAY_QUIT => {
+                if let Some(exit) = &self.exit {
+                    exit.request();
                 }
             }
+            _ => {}
         }
     }
 
@@ -843,64 +714,47 @@ impl ToolsWindow {
                 }
                 Err(err) => children.push(Label { text: err }.node(0)),
             }
-            let tab = match self.tabs.get(&record.name) {
-                Some(Tab::Settings) if !specs.is_empty() => Tab::Settings,
-                _ => Tab::Overview,
-            };
-            if !specs.is_empty() {
-                children.push(Node::container(
-                    Layout::Horizontal,
-                    vec![
-                        Selectable {
-                            label: "Overview".into(),
-                            selected: tab == Tab::Overview,
-                        }
-                        .node(base + TAB_OVERVIEW),
-                        Selectable {
-                            label: "Settings".into(),
-                            selected: tab == Tab::Settings,
-                        }
-                        .node(base + TAB_SETTINGS),
-                    ],
-                ));
+            let mut overview = Vec::new();
+            overview.push(
+                Checkbox {
+                    label: "Enabled".into(),
+                    checked: self.settings.enabled(&record.name),
+                }
+                .node(base + ENABLE),
+            );
+            if let Some(error) = &record.last_error {
+                overview.push(
+                    Strong {
+                        text: "Last error".into(),
+                    }
+                    .node(0),
+                );
+                overview.push(
+                    Label {
+                        text: error.clone(),
+                    }
+                    .node(0),
+                );
             }
-            children.push(Separator.node(0));
-            match tab {
-                Tab::Settings => {
-                    children.extend(self.settings_section(&record.name, index, &specs))
-                }
-                Tab::Overview => {
-                    children.push(
-                        Checkbox {
-                            label: "Enabled".into(),
-                            checked: self.settings.enabled(&record.name),
-                        }
-                        .node(base + ENABLE),
-                    );
-                    if let Some(error) = &record.last_error {
-                        children.push(
-                            Strong {
-                                text: "Last error".into(),
-                            }
-                            .node(0),
-                        );
-                        children.push(
-                            Label {
-                                text: error.clone(),
-                            }
-                            .node(0),
-                        );
+            overview.push(Strong { text: "Log".into() }.node(0));
+            for line in record.log.iter().rev().take(100) {
+                overview.push(
+                    Label {
+                        text: format!("[{}] {}", line.level, line.text),
                     }
-                    children.push(Strong { text: "Log".into() }.node(0));
-                    for line in record.log.iter().rev().take(100) {
-                        children.push(
-                            Label {
-                                text: format!("[{}] {}", line.level, line.text),
-                            }
-                            .node(0),
-                        );
-                    }
-                }
+                    .node(0),
+                );
+            }
+            if specs.is_empty() {
+                children.push(Separator.node(0));
+                children.extend(overview);
+            } else {
+                let settings = self.settings_section(&record.name, index, &specs);
+                children.push(Node::Container {
+                    id: base + PAGES,
+                    layout: Layout::Tabs,
+                    children: vec![page("Overview", overview), page("Settings", settings)],
+                });
             }
         }
         // The whole page scrolls: the settings alone outgrow the window.
@@ -937,7 +791,7 @@ impl ToolsWindow {
             let app = self.settings.app();
             nodes.push(
                 Checkbox {
-                    label: "Start with Windows".into(),
+                    label: "Start when I sign in".into(),
                     checked: app.autostart,
                 }
                 .node(AUTOSTART),
@@ -998,7 +852,7 @@ impl ToolsWindow {
         } else {
             app.start_minimized = on;
         }
-        self.notice = match autostart::set(app.autostart, app.start_minimized) {
+        self.notice = match crate::installation::set_autostart(app.autostart, app.start_minimized) {
             Ok(()) => self
                 .settings
                 .set_app(AppSettings { ..app })
@@ -1077,11 +931,22 @@ impl UiView for ToolsWindow {
         ctx.subscribe(bones_kernel::messages::instance::Launched::TOPIC);
         self.window = ctx.get_service::<WindowControl>().cloned();
         self.exit = ctx.get_service::<ExitRequest>().cloned();
-        self.tray = Tray::new();
+        ctx.subscribe(bones_kernel::messages::tray::Selected::TOPIC);
+        if let Some(bus) = ctx.get_service::<bones_kernel::bus::Bus>() {
+            Self::publish_tray_menu(bus);
+        }
         Ok(())
     }
 
     fn on_message(&mut self, envelope: &bones_kernel::bus::Envelope) {
+        if envelope.topic == bones_kernel::messages::tray::Selected::TOPIC {
+            use bones_kernel::messages::DecodeMessage;
+            if let Ok(pick) = bones_kernel::messages::tray::Selected::decode(&envelope.payload) {
+                let id = pick.id.to_string();
+                self.on_tray_pick(&id);
+            }
+            return;
+        }
         // A later launch handed over to this copy: bring the window back,
         // unless it was only the session starting the app again.
         if envelope.topic == bones_kernel::messages::instance::Launched::TOPIC {
@@ -1089,7 +954,7 @@ impl UiView for ToolsWindow {
             let quiet = bones_kernel::messages::instance::Launched::decode(&envelope.payload)
                 .is_ok_and(|launch| launch.args.contains(&"--minimized"));
             if !quiet {
-                self.background.show();
+                self.show_window();
             }
         }
     }
@@ -1134,27 +999,27 @@ impl UiView for ToolsWindow {
                 } else if id == base + SELECT {
                     self.app_page = false;
                     self.selected = Some(tool);
-                } else if id == base + TAB_OVERVIEW {
-                    self.tabs.insert(tool, Tab::Overview);
-                } else if id == base + TAB_SETTINGS {
-                    self.tabs.insert(tool, Tab::Settings);
                 }
             }
             _ => {}
         }
     }
 
-    fn view(&mut self, frame: &mut Frame<'_>) -> Spec {
-        self.background.tick();
-        self.handle_tray();
+    fn view(&mut self, _frame: &mut Frame<'_>) -> Spec {
         self.poll_recording();
         self.apply_settled();
         let list = self.list_panel();
         let detail = self.detail_panel();
-        self.sync_swatches(frame);
         Spec {
             root: Root::Screen,
             body: Node::container(Layout::Vertical, vec![list, detail]),
         }
     }
+}
+
+/// A page of a `Tabs` container: its title, then its content.
+fn page(title: &str, content: Vec<Node>) -> Node {
+    let mut children = vec![Strong { text: title.into() }.node(0)];
+    children.extend(content);
+    Node::container(Layout::Vertical, children)
 }

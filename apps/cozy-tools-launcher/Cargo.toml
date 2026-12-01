@@ -4,7 +4,7 @@ version.workspace = true
 edition = "2021"
 
 [dependencies]
-bones-launcher = { path = "../../vendor/bones/crates/bones-launcher" }
+bones-execs = { path = "../../vendor/bones/crates/bones-execs" }
 
 [build-dependencies]
 winresource = "0.1"
