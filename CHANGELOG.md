@@ -2,6 +2,12 @@
 
 Each release lists what changed for people who use cozy-tools. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The app is now called cozy-tools, and Things are now called Tools. Your Tools folder moves to `%APPDATA%\cozy-tools\tools` on Windows and `~/.config/cozy-tools/tools` on Linux, and the app installs into `~/.cozy-tools`.
+
 ## [0.1.0] - 2026-11-25
 
 The first release: a desktop app built on bones whose tools, called Things, are Lua scripts you edit and reload, with a tiling window manager for Windows as the first Thing.

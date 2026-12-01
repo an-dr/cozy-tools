@@ -1,16 +1,16 @@
-//! Where the app keeps the user's Things and its own data.
+//! Where the app keeps the user's Tools and its own data.
 use std::path::PathBuf;
 
-/// The user's Things, one folder each. Outside the install folder, so
+/// The user's Tools, one folder each. Outside the install folder, so
 /// removing or updating the app never touches them (UC-INSTALL-02).
-pub fn things_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("COZY_TOOLS_THINGS_DIR") {
+pub fn tools_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("COZY_TOOLS_TOOLS_DIR") {
         return dir.into();
     }
     dirs::config_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("cozy-tools")
-        .join("things")
+        .join("tools")
 }
 
 /// Settings, consent answers, and built-in bookkeeping.

@@ -1,21 +1,11 @@
-//! The Things that ship with the app. They are copied into the user's Things
+//! The Tools that ship with the app. They are copied into the user's Tools
 //! folder, where the user owns them: a file the user edited is never
 //! overwritten; a newer built-in is offered instead (UC-UPDATE-01).
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 
-/// Each built-in Thing: its folder name and its files.
-const BUILTINS: &[(&str, &[(&str, &str)])] = &[(
-    "tiler",
-    &[
-        (
-            "manifest.toml",
-            include_str!("../../../things/tiler/manifest.toml"),
-        ),
-        ("init.lua", include_str!("../../../things/tiler/init.lua")),
-    ],
-)];
+use cozy_tools_tools::{Tool, BUILTINS};
 
 /// The built-in file each user file was last copied from, by relative path.
 type Copied = BTreeMap<String, u64>;
@@ -29,19 +19,19 @@ fn fingerprint(text: &str) -> u64 {
 /// Copies missing built-in files and refreshes ones the user never edited.
 /// Returns the relative paths of edited files that have a newer built-in,
 /// which is written beside them as `<file>.new`.
-pub fn install(things_dir: &Path, record: &Path) -> Vec<String> {
+pub fn install(tools_dir: &Path, record: &Path) -> Vec<String> {
     let mut copied: Copied = std::fs::read(record)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
     let mut offered = Vec::new();
-    for (thing, files) in BUILTINS {
-        let dir = things_dir.join(thing);
+    for Tool { name: tool, files } in BUILTINS {
+        let dir = tools_dir.join(tool);
         if std::fs::create_dir_all(&dir).is_err() {
             continue;
         }
         for (file, text) in *files {
-            let key = format!("{thing}/{file}");
+            let key = format!("{tool}/{file}");
             let path = dir.join(file);
             let new = fingerprint(text);
             let current = std::fs::read_to_string(&path).ok().map(|t| fingerprint(&t));
@@ -78,10 +68,10 @@ mod tests {
     #[test]
     fn first_run_copies_and_an_edited_file_is_never_overwritten() {
         let dir = tempfile::tempdir().unwrap();
-        let things = dir.path().join("things");
+        let tools = dir.path().join("tools");
         let record = dir.path().join("builtins.json");
-        assert!(install(&things, &record).is_empty());
-        let init = things.join("tiler").join("init.lua");
+        assert!(install(&tools, &record).is_empty());
+        let init = tools.join("tiler").join("init.lua");
         assert!(init.exists());
 
         std::fs::write(&init, "-- mine").unwrap();
@@ -90,9 +80,9 @@ mod tests {
         copied.insert("tiler/init.lua".into(), 1); // pretend an older built-in
         std::fs::write(&record, serde_json::to_vec(&copied).unwrap()).unwrap();
 
-        let offered = install(&things, &record);
+        let offered = install(&tools, &record);
         assert_eq!(std::fs::read_to_string(&init).unwrap(), "-- mine");
         assert_eq!(offered, vec!["tiler/init.lua"]);
-        assert!(things.join("tiler").join("init.lua.new").exists());
+        assert!(tools.join("tiler").join("init.lua.new").exists());
     }
 }

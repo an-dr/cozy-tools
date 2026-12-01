@@ -1,0 +1,8 @@
+[package]
+name = "cozy-tools-tools"
+version.workspace = true
+edition = "2021"
+license = "MIT"
+description = "The built-in Lua Tools that ship with cozy-tools"
+
+[dependencies]

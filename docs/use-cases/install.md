@@ -7,21 +7,21 @@ The same approach as [crossWall](https://github.com/an-dr/cross-wall).
 - **Actor**: Desktop user.
 - **Goal**: Have the app in my Start Menu or application list, without administrator rights.
 - **Flow**: Run the install script (`irm … | iex` on Windows, `curl … | sh` on Linux), or press Install in an unpacked build.
-- **Success**: The app is installed per user under `~/.cozy-tools`, is listed in the application list, and starts from there. The built-in Things are copied to the user's Things folder.
+- **Success**: The app is installed per user under `~/.cozy-tools`, is listed in the application list, and starts from there. The built-in Tools are copied to the user's Tools folder.
 
 ## UC-INSTALL-02: Remove the app
 
 - **Actor**: Desktop user.
 - **Goal**: Remove the app.
-- **Flow**: Press Unregister in the Things window, then delete the install folder the app names.
-- **Success**: The app leaves the application list. My Things folder is kept unless I delete it.
+- **Flow**: Press Unregister in the Tools window, then delete the install folder the app names.
+- **Success**: The app leaves the application list. My Tools folder is kept unless I delete it.
 
 ## UC-UPDATE-01: Update the app
 
 - **Actor**: Desktop user.
 - **Goal**: Move to the newest release.
 - **Flow**: On the cozy-tools settings page, Check for updates, press Update, restart.
-- **Success**: The new version runs. A failed download leaves the running version as it was. The previous version stays installed. Things I edited are never overwritten; a newer built-in version of a Thing I changed is offered, not imposed.
+- **Success**: The new version runs. A failed download leaves the running version as it was. The previous version stays installed. Tools I edited are never overwritten; a newer built-in version of a Tool I changed is offered, not imposed.
 
 ## UC-RELEASE-01: Publish a release
 

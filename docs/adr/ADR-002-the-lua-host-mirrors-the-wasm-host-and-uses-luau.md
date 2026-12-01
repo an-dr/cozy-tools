@@ -10,10 +10,10 @@ The Lua host needs a contract and a Lua engine. A contract of its own would spli
 
 ## Rationale
 
-Matching the WASM host means a Thing author learns one model and bones can adopt the module without changing it. Luau's standard library has no file, process, or network access, so the `bones` table is a guest's only way out, and its interrupt callback gives the watchdog a place to stop a runaway script.
+Matching the WASM host means a Tool author learns one model and bones can adopt the module without changing it. Luau's standard library has no file, process, or network access, so the `bones` table is a guest's only way out, and its interrupt callback gives the watchdog a place to stop a runaway script.
 
 ## Rejected alternatives
 
 - LuaJIT: faster, but its standard library and FFI reach files, processes, and native code.
 - piccolo, a Lua written in Rust: pure Rust, but still experimental.
-- Rhai: easy to embed from Rust, but less familiar to Thing authors than Lua and with a smaller ecosystem.
+- Rhai: easy to embed from Rust, but less familiar to Tool authors than Lua and with a smaller ecosystem.

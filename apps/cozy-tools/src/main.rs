@@ -1,5 +1,5 @@
 //! The composition root: composes bones with the Lua host, consent, and the
-//! desktop module, and owns the Things window (docs/architecture.md).
+//! desktop module, and owns the Tools window (docs/architecture.md).
 // A release build is a desktop app, so Windows must not open a console behind it.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -11,7 +11,7 @@ mod color;
 mod installation;
 mod paths;
 mod settings;
-mod things_window;
+mod tools_window;
 mod tray;
 
 use bones_consent::{Consent, Manifest, Status};
@@ -59,9 +59,9 @@ fn run() -> bones_kernel::Result<()> {
     let start_hidden = args.iter().any(|arg| arg == "--minimized");
     installation::refresh_launcher();
     let logger = Logger::default();
-    let things_dir = paths::things_dir();
+    let tools_dir = paths::tools_dir();
     let data_dir = paths::data_dir();
-    let offered = builtins::install(&things_dir, &data_dir.join("builtins.json"));
+    let offered = builtins::install(&tools_dir, &data_dir.join("builtins.json"));
     let consent = Consent::open(data_dir.join("consent.json"), capabilities::all());
     let settings = settings::Settings::open(data_dir.join("settings.json"));
     // The startup entry names a path; write it again so a moved install heals.
@@ -69,24 +69,24 @@ fn run() -> bones_kernel::Result<()> {
     if app.autostart {
         let _ = autostart::set(true, app.start_minimized);
     }
-    // Written only while a Thing asks for it (the tiler's Diagnostics setting).
+    // Written only while a Tool asks for it (the tiler's Diagnostics setting).
     let trace = cozy_tools_desktop::Trace::new(data_dir.join("window-trace.jsonl"));
 
-    let mut lua = LuaHost::new(logger.clone()).guests_dir(&things_dir);
+    let mut lua = LuaHost::new(logger.clone()).guests_dir(&tools_dir);
     let mut startup = Vec::new();
     let mut denied = std::collections::HashMap::new();
-    for thing in thing_names(&things_dir) {
-        let Ok(manifest) = Manifest::read(&things_dir.join(&thing)) else {
+    for tool in tool_names(&tools_dir) {
+        let Ok(manifest) = Manifest::read(&tools_dir.join(&tool)) else {
             continue;
         };
-        let deny = consent.deny_list(&thing, &manifest);
-        denied.insert(thing.clone(), deny.clone());
-        lua = lua.permissions(&thing, Permissions::deny(deny));
-        let values = bones_consent::values(&manifest.settings, &settings.chosen(&thing));
-        lua = lua.config(&thing, bones_consent::nest(&values));
-        let answered = matches!(consent.status(&thing, &manifest), Status::Answered { .. });
-        if settings.enabled(&thing) && answered {
-            startup.push(thing);
+        let deny = consent.deny_list(&tool, &manifest);
+        denied.insert(tool.clone(), deny.clone());
+        lua = lua.permissions(&tool, Permissions::deny(deny));
+        let values = bones_consent::values(&manifest.settings, &settings.chosen(&tool));
+        lua = lua.config(&tool, bones_consent::nest(&values));
+        let answered = matches!(consent.status(&tool, &manifest), Status::Answered { .. });
+        if settings.enabled(&tool) && answered {
+            startup.push(tool);
         }
     }
     let lua = lua.startup(startup);
@@ -100,26 +100,23 @@ fn run() -> bones_kernel::Result<()> {
         .renderer()
         .upgrade(installation::config())
         .module(installation::UpdateBridge::new(update_rx, result_tx))
-        // Before the Lua host, so Things can query it during their own init.
+        // Before the Lua host, so Tools can query it during their own init.
         .module(
-            cozy_tools_desktop::Desktop::new(
-                logger.clone(),
-                cozy_tools_desktop::native_backend(),
-            )
-            .trace(trace),
+            cozy_tools_desktop::Desktop::new(logger.clone(), cozy_tools_desktop::native_backend())
+                .trace(trace),
         )
         .module(lua)
         .ui()
         .module(bones_kernel::ui::ViewModule::new(
-            things_window::NAME,
-            things_window::ThingsWindow::new(
+            tools_window::NAME,
+            tools_window::ToolsWindow::new(
                 control,
                 consent,
                 settings,
-                things_dir,
+                tools_dir,
                 offered,
                 denied,
-                things_window::Updates {
+                tools_window::Updates {
                     requests: update_tx,
                     results: result_rx,
                 },
@@ -133,7 +130,7 @@ fn run() -> bones_kernel::Result<()> {
 }
 
 /// The folders in `dir` that hold an `init.lua`.
-fn thing_names(dir: &std::path::Path) -> Vec<String> {
+fn tool_names(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

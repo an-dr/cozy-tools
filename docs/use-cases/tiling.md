@@ -1,6 +1,6 @@
 # Tiling
 
-The built-in tiler Thing. Windows only in v1.
+The built-in tiler Tool. Windows only in v1.
 
 ## UC-TILE-01: Windows arrange themselves
 
@@ -35,8 +35,8 @@ The built-in tiler Thing. Windows only in v1.
 
 - **Actor**: Desktop user.
 - **Goal**: Understand why tiling does nothing on Linux.
-- **Flow**: Enable the tiling Thing on Linux.
-- **Success**: The Things window reports that window management is not supported on this platform. No other Thing is affected.
+- **Flow**: Enable the tiling Tool on Linux.
+- **Success**: The Tools window reports that window management is not supported on this platform. No other Tool is affected.
 
 ## UC-TILE-06: Choose a window in a stack
 

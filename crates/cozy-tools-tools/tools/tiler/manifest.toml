@@ -1,7 +1,7 @@
 description = "Tiles windows on each monitor in a dwindle layout"
 requests = ["windows", "hotkeys", "overlays"]
 
-# Settings: the Things window builds its controls from this list and hands the
+# Settings: the Tools window builds its controls from this list and hands the
 # values to init.lua as the global `config`; a dot in a key nests.
 
 [[settings]]

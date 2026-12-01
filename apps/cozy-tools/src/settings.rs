@@ -1,11 +1,11 @@
-//! Which Things the user turned off and the values they chose for each
-//! Thing's settings, kept in one JSON file.
+//! Which Tools the user turned off and the values they chose for each
+//! Tool's settings, kept in one JSON file.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// The app's own choices, apart from any Thing's.
+/// The app's own choices, apart from any Tool's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSettings {
     /// Start with the user's session.
@@ -22,7 +22,7 @@ struct Stored {
     app: AppSettings,
     #[serde(default)]
     disabled: BTreeSet<String>,
-    /// Thing -> setting key -> chosen value; what was never changed is absent.
+    /// Tool -> setting key -> chosen value; what was never changed is absent.
     #[serde(default)]
     values: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
@@ -41,15 +41,15 @@ impl Settings {
         Self { path, stored }
     }
 
-    pub fn enabled(&self, thing: &str) -> bool {
-        !self.stored.disabled.contains(thing)
+    pub fn enabled(&self, tool: &str) -> bool {
+        !self.stored.disabled.contains(tool)
     }
 
-    pub fn set_enabled(&mut self, thing: &str, enabled: bool) -> Result<(), String> {
+    pub fn set_enabled(&mut self, tool: &str, enabled: bool) -> Result<(), String> {
         if enabled {
-            self.stored.disabled.remove(thing);
+            self.stored.disabled.remove(tool);
         } else {
-            self.stored.disabled.insert(thing.to_string());
+            self.stored.disabled.insert(tool.to_string());
         }
         self.save()
     }
@@ -63,28 +63,28 @@ impl Settings {
         self.save()
     }
 
-    /// What the user chose for `thing`, by setting key.
-    pub fn chosen(&self, thing: &str) -> BTreeMap<String, serde_json::Value> {
-        self.stored.values.get(thing).cloned().unwrap_or_default()
+    /// What the user chose for `tool`, by setting key.
+    pub fn chosen(&self, tool: &str) -> BTreeMap<String, serde_json::Value> {
+        self.stored.values.get(tool).cloned().unwrap_or_default()
     }
 
     pub fn choose(
         &mut self,
-        thing: &str,
+        tool: &str,
         key: &str,
         value: serde_json::Value,
     ) -> Result<(), String> {
         self.stored
             .values
-            .entry(thing.to_string())
+            .entry(tool.to_string())
             .or_default()
             .insert(key.to_string(), value);
         self.save()
     }
 
-    /// Forgets every choice for `thing`, so its defaults apply.
-    pub fn reset(&mut self, thing: &str) -> Result<(), String> {
-        self.stored.values.remove(thing);
+    /// Forgets every choice for `tool`, so its defaults apply.
+    pub fn reset(&mut self, tool: &str) -> Result<(), String> {
+        self.stored.values.remove(tool);
         self.save()
     }
 
@@ -102,7 +102,7 @@ mod tests {
     use super::Settings;
 
     #[test]
-    fn a_disabled_thing_stays_disabled_after_reopening() {
+    fn a_disabled_tool_stays_disabled_after_reopening() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         let mut settings = Settings::open(path.clone());

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["apps/cozy-tools", "apps/cozy-tools-launcher", "crates/bones-module-lua", "crates/bones-consent", "crates/cozy-tools-desktop", "xtask"]
+members = ["apps/cozy-tools", "apps/cozy-tools-launcher", "crates/bones-module-lua", "crates/bones-consent", "crates/cozy-tools-desktop", "crates/cozy-tools-tools", "xtask"]
 exclude = ["vendor/bones", "vendor/bones/crates/bones-messages"]
 
 # The app and its launcher ship together and must report the same version;

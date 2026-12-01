@@ -19,4 +19,4 @@ The [build workflow](../.github/workflows/build.yml) tests and packages on all t
 
 Release builds for Linux run in an `ubuntu:22.04` container, so the binary runs on glibc 2.35 or newer whatever the CI runner ships. Do not move it to a newer image without raising the requirement in the README.
 
-An update replaces the app in the install folder (`~/.cozy-tools`), never the Things folder. A built-in Thing the user edited is left alone; its newer version is written beside it as `<file>.new`.
+An update replaces the app in the install folder (`~/.cozy-tools`), never the Tools folder. A built-in Tool the user edited is left alone; its newer version is written beside it as `<file>.new`.

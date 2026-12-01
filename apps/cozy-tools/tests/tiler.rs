@@ -1,5 +1,5 @@
 //! The built-in tiler, run by the Lua host against the desktop module with a
-//! recording backend: the whole Thing path without touching real windows.
+//! recording backend: the whole Tool path without touching real windows.
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -133,13 +133,7 @@ impl Backend for Fake {
             }
         }
     }
-    fn show_menu(
-        &mut self,
-        key: u32,
-        items: &[cozy_tools_desktop::MenuItem],
-        at: Point,
-        _: &str,
-    ) {
+    fn show_menu(&mut self, key: u32, items: &[cozy_tools_desktop::MenuItem], at: Point, _: &str) {
         self.0.lock().unwrap().menus.push((key, items.to_vec(), at));
     }
     fn minimize(&mut self, id: Id) -> Result<(), String> {
@@ -181,8 +175,8 @@ struct World {
     screen: Arc<Mutex<Screen>>,
 }
 
-fn things_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../things")
+fn tools_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/cozy-tools-tools/tools")
 }
 
 fn world(backend: Option<Box<dyn Backend>>, initial: &[Id]) -> World {
@@ -218,12 +212,12 @@ fn world(backend: Option<Box<dyn Backend>>, initial: &[Id]) -> World {
     }
     std::mem::forget(endpoint);
 
-    let manifest = bones_consent::Manifest::read(&things_dir().join("tiler")).unwrap();
+    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
     let mut defaults = bones_consent::values(&manifest.settings, &Default::default());
     // Ask a too-large window again at once rather than a second later.
     defaults.insert("reask_ms".into(), serde_json::json!(0));
     let mut lua = LuaHost::new(Logger::default())
-        .guests_dir(things_dir())
+        .guests_dir(tools_dir())
         .config("tiler", bones_consent::nest(&defaults))
         .startup(["tiler".to_string()])
         .budgets(Duration::from_secs(2), Duration::from_millis(500));
@@ -857,8 +851,8 @@ fn a_setting_from_the_manifest_reaches_the_tiler() {
     let mut world = world(None, &[1, 2]);
     world.event(RawEvent::Focused(1));
     assert!(world.screen.lock().unwrap().overlay.is_some());
-    // The user turns the active window frame off in the Things window.
-    let manifest = bones_consent::Manifest::read(&things_dir().join("tiler")).unwrap();
+    // The user turns the active window frame off in the Tools window.
+    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
     let chosen = [("border.enabled".to_string(), serde_json::json!(false))].into();
     let values = bones_consent::values(&manifest.settings, &chosen);
     world
@@ -997,9 +991,9 @@ fn a_window_moved_out_of_a_stack_onto_the_middle_of_a_tile_joins_that_tile() {
     assert_eq!(badge_count(&world), 1);
 }
 
-/// Gives the tiler these settings over its defaults, as the Things window does.
+/// Gives the tiler these settings over its defaults, as the Tools window does.
 fn configure(world: &mut World, chosen: &[(&str, serde_json::Value)]) {
-    let manifest = bones_consent::Manifest::read(&things_dir().join("tiler")).unwrap();
+    let manifest = bones_consent::Manifest::read(&tools_dir().join("tiler")).unwrap();
     let chosen = chosen
         .iter()
         .map(|(key, value)| (key.to_string(), value.clone()))

@@ -1,5 +1,5 @@
-//! The Things window (UC-THINGS-01 to 05): every Thing with its state, an
-//! enable switch, the consent prompt when one waits, and the selected Thing's
+//! The Tools window (UC-TOOLS-01 to 05): every Tool with its state, an
+//! enable switch, the consent prompt when one waits, and the selected Tool's
 //! last error and log. Each frame it describes itself as a bones widget tree.
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -38,29 +38,29 @@ const UNREGISTER: u32 = 6;
 const AUTOSTART: u32 = 7;
 const START_MINIMIZED: u32 = 8;
 const APP_PAGE: u32 = 9;
-/// Each Thing's row owns ten ids from here: select, allow, refuse, enable.
+/// Each Tool's row owns ten ids from here: select, allow, refuse, enable.
 const ROWS: u32 = 1000;
 const SELECT: u32 = 0;
 const PROMPT: u32 = 0; // the prompt's buttons are +1 (allow) and +2 (refuse)
 const ENABLE: u32 = 3;
-/// Each Thing's settings own `THING_IDS` ids from here. Each setting takes
+/// Each Tool's settings own `TOOL_IDS` ids from here. Each setting takes
 /// `SLOT_IDS` of them for its controls (a colour needs a field, three
 /// sliders, and its preset swatches); the section tabs and the reset button
 /// sit after the last slot.
 const SETTINGS: u32 = 100_000;
-const THING_IDS: u32 = 8000;
+const TOOL_IDS: u32 = 8000;
 const SLOT_IDS: u32 = 16;
 const MAX_SLOTS: usize = 490;
 const SECTION_TAB: u32 = 7900;
 const RESET: u32 = 7999;
-/// The Overview and Settings tabs are in each Thing row's own ids.
+/// The Overview and Settings tabs are in each Tool row's own ids.
 const TAB_OVERVIEW: u32 = 4;
 const TAB_SETTINGS: u32 = 5;
 const SWATCH: f32 = 22.0;
 /// The section a setting without one belongs to.
 const GENERAL: &str = "General";
-/// A changed setting reaches its Thing after this long without another
-/// change, so dragging a slider reloads the Thing once, not on every frame.
+/// A changed setting reaches its Tool after this long without another
+/// change, so dragging a slider reloads the Tool once, not on every frame.
 const SETTLE: Duration = Duration::from_millis(400);
 
 /// The channels to the update bridge, which talks to the bones upgrade module.
@@ -75,27 +75,27 @@ enum Tab {
     Settings,
 }
 
-pub struct ThingsWindow {
+pub struct ToolsWindow {
     updates: Updates,
     update: Option<UpdateState>,
     control: LuaControl,
     consent: Consent,
     settings: Settings,
-    /// The app's own settings page is open in place of a Thing's.
+    /// The app's own settings page is open in place of a Tool's.
     app_page: bool,
-    things_dir: PathBuf,
-    /// Each Thing's manifest as last read, or why it could not be read.
+    tools_dir: PathBuf,
+    /// Each Tool's manifest as last read, or why it could not be read.
     manifests: HashMap<String, Result<Manifest, String>>,
-    /// The deny-list last given to the host per Thing.
+    /// The deny-list last given to the host per Tool.
     denied: HashMap<String, Vec<String>>,
-    /// The Thing names in row order at the last frame.
+    /// The Tool names in row order at the last frame.
     rows: Vec<String>,
     selected: Option<String>,
     /// Keeps the window alive in the tray when it is closed.
     background: Background,
-    /// Which tab each Thing shows.
+    /// Which tab each Tool shows.
     tabs: HashMap<String, Tab>,
-    /// Which section of settings each Thing shows.
+    /// Which section of settings each Tool shows.
     sections: HashMap<String, String>,
     /// The last hue chosen per colour, which grey colours cannot tell.
     hues: HashMap<String, f32>,
@@ -103,13 +103,13 @@ pub struct ThingsWindow {
     /// those this frame's tree shows.
     swatches: HashSet<u32>,
     swatches_wanted: HashSet<u32>,
-    /// The hotkey setting waiting for the user to press its keys: Thing and key.
+    /// The hotkey setting waiting for the user to press its keys: Tool and key.
     recording: Option<(String, String)>,
-    /// Text the user is typing into a setting, by `thing/key`, until it is reset.
+    /// Text the user is typing into a setting, by `tool/key`, until it is reset.
     drafts: HashMap<String, String>,
-    /// Why the text in a setting was refused, by `thing/key`.
+    /// Why the text in a setting was refused, by `tool/key`.
     refused: HashMap<String, String>,
-    /// The Thing whose settings changed and when, until they are applied.
+    /// The Tool whose settings changed and when, until they are applied.
     unapplied: Option<(String, Instant)>,
     /// Built-in files the user edited that have a newer version beside them.
     offered: Vec<String>,
@@ -119,12 +119,12 @@ pub struct ThingsWindow {
     exit: Option<ExitRequest>,
 }
 
-impl ThingsWindow {
+impl ToolsWindow {
     pub fn new(
         control: LuaControl,
         consent: Consent,
         settings: Settings,
-        things_dir: PathBuf,
+        tools_dir: PathBuf,
         offered: Vec<String>,
         denied: HashMap<String, Vec<String>>,
         updates: Updates,
@@ -136,7 +136,7 @@ impl ThingsWindow {
             consent,
             settings,
             app_page: false,
-            things_dir,
+            tools_dir,
             manifests: HashMap::new(),
             denied,
             rows: Vec::new(),
@@ -165,22 +165,22 @@ impl ThingsWindow {
         self
     }
 
-    fn manifest(&mut self, thing: &str) -> Result<Manifest, String> {
-        let dir = self.things_dir.join(thing);
+    fn manifest(&mut self, tool: &str) -> Result<Manifest, String> {
+        let dir = self.tools_dir.join(tool);
         self.manifests
-            .entry(thing.to_string())
+            .entry(tool.to_string())
             .or_insert_with(|| Manifest::read(&dir))
             .clone()
     }
 
-    fn pending(&mut self, thing: &str) -> bool {
-        match self.manifest(thing) {
-            Ok(manifest) => self.consent.status(thing, &manifest) == Status::Pending,
+    fn pending(&mut self, tool: &str) -> bool {
+        match self.manifest(tool) {
+            Ok(manifest) => self.consent.status(tool, &manifest) == Status::Pending,
             Err(_) => false,
         }
     }
 
-    /// Re-reads every manifest, holds back Things whose request changed, and
+    /// Re-reads every manifest, holds back Tools whose request changed, and
     /// reloads the rest.
     fn reload_all(&mut self) {
         self.manifests.clear();
@@ -201,37 +201,37 @@ impl ThingsWindow {
             }
         }
         self.control.reload_all();
-        self.notice = Some("Reloaded all Things.".into());
+        self.notice = Some("Reloaded all Tools.".into());
     }
 
-    /// Gives the Thing its settings: the declared defaults under what the user chose.
-    fn send_config(&self, thing: &str, manifest: &Manifest) {
-        let values = bones_consent::values(&manifest.settings, &self.settings.chosen(thing));
-        self.control.set_config(thing, bones_consent::nest(&values));
+    /// Gives the Tool its settings: the declared defaults under what the user chose.
+    fn send_config(&self, tool: &str, manifest: &Manifest) {
+        let values = bones_consent::values(&manifest.settings, &self.settings.chosen(tool));
+        self.control.set_config(tool, bones_consent::nest(&values));
     }
 
     /// Applies settings that changed and then stayed still.
     fn apply_settled(&mut self) {
-        let Some((thing, since)) = &self.unapplied else {
+        let Some((tool, since)) = &self.unapplied else {
             return;
         };
         if since.elapsed() < SETTLE {
             return;
         }
-        let thing = thing.clone();
+        let tool = tool.clone();
         self.unapplied = None;
-        if let Ok(manifest) = self.manifest(&thing) {
-            self.send_config(&thing, &manifest);
+        if let Ok(manifest) = self.manifest(&tool) {
+            self.send_config(&tool, &manifest);
         }
     }
 
-    /// The Thing an id of its settings belongs to, its declarations, and the
-    /// id's offset within the Thing's range.
+    /// The Tool an id of its settings belongs to, its declarations, and the
+    /// id's offset within the Tool's range.
     fn setting_of(&mut self, id: u32) -> Option<(String, Vec<Setting>, u32)> {
         let relative = id.checked_sub(SETTINGS)?;
-        let thing = self.rows.get((relative / THING_IDS) as usize)?.clone();
-        let specs = self.manifest(&thing).ok()?.settings;
-        Some((thing, specs, relative % THING_IDS))
+        let tool = self.rows.get((relative / TOOL_IDS) as usize)?.clone();
+        let specs = self.manifest(&tool).ok()?.settings;
+        Some((tool, specs, relative % TOOL_IDS))
     }
 
     fn setting_event(&mut self, event: &Event) {
@@ -243,22 +243,22 @@ impl ThingsWindow {
             | Event::Clicked { id } => *id,
             _ => return,
         };
-        let Some((thing, specs, offset)) = self.setting_of(id) else {
+        let Some((tool, specs, offset)) = self.setting_of(id) else {
             return;
         };
         if offset == RESET {
-            if let Err(err) = self.settings.reset(&thing) {
+            if let Err(err) = self.settings.reset(&tool) {
                 self.notice = Some(format!("Could not save settings: {err}"));
             }
-            let prefix = format!("{thing}/");
+            let prefix = format!("{tool}/");
             self.drafts.retain(|key, _| !key.starts_with(&prefix));
             self.refused.retain(|key, _| !key.starts_with(&prefix));
-            self.unapplied = Some((thing, Instant::now()));
+            self.unapplied = Some((tool, Instant::now()));
             return;
         }
         if offset >= SECTION_TAB {
             if let Some(name) = section_names(&specs).get((offset - SECTION_TAB) as usize) {
-                self.sections.insert(thing, name.clone());
+                self.sections.insert(tool, name.clone());
             }
             return;
         }
@@ -270,19 +270,19 @@ impl ThingsWindow {
             // Hotkeys are recorded from the keyboard: a click starts listening,
             // the clear button unbinds.
             match (part, event) {
-                (0, Event::Clicked { .. }) => self.recording = Some((thing, setting.key.clone())),
+                (0, Event::Clicked { .. }) => self.recording = Some((tool, setting.key.clone())),
                 (1, Event::Clicked { .. }) => {
-                    self.commit(thing, setting, &specs, serde_json::json!(""))
+                    self.commit(tool, setting, &specs, serde_json::json!(""))
                 }
                 _ => {}
             }
             return;
         }
-        let draft_key = format!("{thing}/{}", setting.key);
+        let draft_key = format!("{tool}/{}", setting.key);
         let proposed = if setting.kind == Kind::Color && part > 0 {
             // A slider or a preset swatch: the colour changes, so the text
             // the user typed no longer says what it is.
-            let current = bones_consent::values(&specs, &self.settings.chosen(&thing));
+            let current = bones_consent::values(&specs, &self.settings.chosen(&tool));
             let rgb = current
                 .get(&setting.key)
                 .and_then(Value::as_str)
@@ -330,17 +330,17 @@ impl ThingsWindow {
                 _ => return,
             }
         };
-        self.commit(thing, setting, &specs, proposed);
+        self.commit(tool, setting, &specs, proposed);
     }
 
     /// Stores `proposed` as the value of `setting` when it is valid, and says
     /// why on the setting when it is not.
-    fn commit(&mut self, thing: String, setting: &Setting, specs: &[Setting], proposed: Value) {
-        let draft_key = format!("{thing}/{}", setting.key);
+    fn commit(&mut self, tool: String, setting: &Setting, specs: &[Setting], proposed: Value) {
+        let draft_key = format!("{tool}/{}", setting.key);
         let checked = setting.accept(&proposed).and_then(|value| match &value {
             Value::String(text) if setting.kind == Kind::Keys && !text.is_empty() => {
                 cozy_tools_desktop::Hotkey::parse(text)?;
-                let current = bones_consent::values(specs, &self.settings.chosen(&thing));
+                let current = bones_consent::values(specs, &self.settings.chosen(&tool));
                 let taken = specs.iter().find(|other| {
                     other.kind == Kind::Keys
                         && other.key != setting.key
@@ -356,8 +356,8 @@ impl ThingsWindow {
         match checked {
             Ok(value) => {
                 self.refused.remove(&draft_key);
-                match self.settings.choose(&thing, &setting.key, value) {
-                    Ok(()) => self.unapplied = Some((thing, Instant::now())),
+                match self.settings.choose(&tool, &setting.key, value) {
+                    Ok(()) => self.unapplied = Some((tool, Instant::now())),
                     Err(err) => self.notice = Some(format!("Could not save settings: {err}")),
                 }
             }
@@ -370,7 +370,7 @@ impl ThingsWindow {
     /// While a hotkey setting listens, reads the keyboard once per frame.
     fn poll_recording(&mut self) {
         use cozy_tools_desktop::Capture;
-        let Some((thing, key)) = self.recording.clone() else {
+        let Some((tool, key)) = self.recording.clone() else {
             return;
         };
         let text = match cozy_tools_desktop::capture_hotkey() {
@@ -383,9 +383,9 @@ impl ThingsWindow {
             }
         };
         self.recording = None;
-        if let Ok(manifest) = self.manifest(&thing) {
+        if let Ok(manifest) = self.manifest(&tool) {
             if let Some(setting) = manifest.settings.iter().find(|s| s.key == key) {
-                self.commit(thing, setting, &manifest.settings, serde_json::json!(text));
+                self.commit(tool, setting, &manifest.settings, serde_json::json!(text));
             }
         }
     }
@@ -434,8 +434,8 @@ impl ThingsWindow {
     }
 
     /// The controls of one setting, in a card.
-    fn setting_card(&mut self, thing: &str, id: u32, setting: &Setting, value: &Value) -> Node {
-        let draft_key = format!("{thing}/{}", setting.key);
+    fn setting_card(&mut self, tool: &str, id: u32, setting: &Setting, value: &Value) -> Node {
+        let draft_key = format!("{tool}/{}", setting.key);
         let title = || {
             Strong {
                 text: setting.title().into(),
@@ -494,7 +494,7 @@ impl ThingsWindow {
                 let listening = self
                     .recording
                     .as_ref()
-                    .is_some_and(|(t, k)| t == thing && *k == setting.key);
+                    .is_some_and(|(t, k)| t == tool && *k == setting.key);
                 let label = if listening {
                     "Press the keys…".to_string()
                 } else if text.is_empty() {
@@ -605,16 +605,16 @@ impl ThingsWindow {
 
     /// The Settings tab: a sub-tab for each section, and the selected
     /// section's settings, one card each.
-    fn settings_section(&mut self, thing: &str, index: u32, specs: &[Setting]) -> Vec<Node> {
+    fn settings_section(&mut self, tool: &str, index: u32, specs: &[Setting]) -> Vec<Node> {
         let sections = section_names(specs);
         let selected = self
             .sections
-            .get(thing)
+            .get(tool)
             .filter(|name| sections.contains(name))
             .or(sections.first())
             .cloned()
             .unwrap_or_default();
-        let base = SETTINGS + index * THING_IDS;
+        let base = SETTINGS + index * TOOL_IDS;
         let mut nodes = Vec::new();
         if sections.len() > 1 {
             let tabs = sections
@@ -631,46 +631,46 @@ impl ThingsWindow {
             nodes.push(Node::container(Layout::Wrap, tabs));
             nodes.push(Space { amount: 4.0 }.node(0));
         }
-        let current = bones_consent::values(specs, &self.settings.chosen(thing));
+        let current = bones_consent::values(specs, &self.settings.chosen(tool));
         for (slot, setting) in specs.iter().enumerate().take(MAX_SLOTS) {
             if section_of(setting) != selected {
                 continue;
             }
             let value = current[&setting.key].clone();
-            nodes.push(self.setting_card(thing, base + slot as u32 * SLOT_IDS, setting, &value));
+            nodes.push(self.setting_card(tool, base + slot as u32 * SLOT_IDS, setting, &value));
         }
         nodes.push(Space { amount: 4.0 }.node(0));
         nodes.push(Button::new("Reset all settings to defaults").node(base + RESET));
         nodes
     }
 
-    fn answer(&mut self, thing: &str, answer: PromptAnswer) {
-        let Ok(manifest) = self.manifest(thing) else {
+    fn answer(&mut self, tool: &str, answer: PromptAnswer) {
+        let Ok(manifest) = self.manifest(tool) else {
             return;
         };
         let granted = match answer {
             PromptAnswer::Allow => manifest.requests.clone(),
             PromptAnswer::Refuse => Vec::new(),
         };
-        if let Err(err) = self.consent.answer(thing, &manifest, &granted) {
+        if let Err(err) = self.consent.answer(tool, &manifest, &granted) {
             self.notice = Some(format!("Could not save the answer: {err}"));
             return;
         }
-        let deny = self.consent.deny_list(thing, &manifest);
-        self.control.set_permissions(thing, Permissions::deny(deny));
-        if self.settings.enabled(thing) {
-            self.control.start(thing);
+        let deny = self.consent.deny_list(tool, &manifest);
+        self.control.set_permissions(tool, Permissions::deny(deny));
+        if self.settings.enabled(tool) {
+            self.control.start(tool);
         }
     }
 
-    fn set_enabled(&mut self, thing: &str, on: bool) {
-        if let Err(err) = self.settings.set_enabled(thing, on) {
+    fn set_enabled(&mut self, tool: &str, on: bool) {
+        if let Err(err) = self.settings.set_enabled(tool, on) {
             self.notice = Some(format!("Could not save settings: {err}"));
         }
         if !on {
-            self.control.stop(thing);
-        } else if !self.pending(thing) {
-            self.control.start(thing);
+            self.control.stop(tool);
+        } else if !self.pending(tool) {
+            self.control.start(tool);
         }
     }
 
@@ -695,11 +695,11 @@ impl ThingsWindow {
         }
     }
 
-    fn state_text(&mut self, thing: &str, state: GuestState) -> String {
-        if !self.settings.enabled(thing) {
+    fn state_text(&mut self, tool: &str, state: GuestState) -> String {
+        if !self.settings.enabled(tool) {
             return "off".into();
         }
-        if self.pending(thing) {
+        if self.pending(tool) {
             return "waiting for permission".into();
         }
         match state {
@@ -717,11 +717,11 @@ impl ThingsWindow {
         }
         let mut children = vec![
             Heading {
-                text: "Things".into(),
+                text: "Tools".into(),
             }
             .node(0),
             Button::new("Reload all").node(RELOAD),
-            Button::new("Open Things folder").node(OPEN_FOLDER),
+            Button::new("Open Tools folder").node(OPEN_FOLDER),
             Separator.node(0),
         ];
         for (index, record) in records.iter().enumerate() {
@@ -739,7 +739,7 @@ impl ThingsWindow {
         if records.is_empty() {
             children.push(
                 Weak {
-                    text: "No Things in the folder.".into(),
+                    text: "No Tools in the folder.".into(),
                 }
                 .node(0),
             );
@@ -916,7 +916,7 @@ impl ThingsWindow {
     }
 }
 
-impl ThingsWindow {
+impl ToolsWindow {
     /// The app's settings page: version, starting, updates, and installation
     /// (UC-INSTALL, UC-UPDATE).
     fn app_section(&mut self) -> Vec<Node> {
@@ -1024,7 +1024,7 @@ impl ThingsWindow {
             UNREGISTER => {
                 self.notice = Some(match installation::unregister() {
                     Ok(()) => format!(
-                        "Removed from the application list. Delete {} to finish; your Things folder stays.",
+                        "Removed from the application list. Delete {} to finish; your Tools folder stays.",
                         installation::install_dir().unwrap_or_default().display()
                     ),
                     Err(err) => format!("Could not unregister: {err}"),
@@ -1061,7 +1061,7 @@ fn section_of(setting: &Setting) -> &str {
     }
 }
 
-/// The sections of a Thing's settings, in the order they first appear.
+/// The sections of a Tool's settings, in the order they first appear.
 fn section_names(specs: &[Setting]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for setting in specs {
@@ -1072,7 +1072,7 @@ fn section_names(specs: &[Setting]) -> Vec<String> {
     names
 }
 
-impl UiView for ThingsWindow {
+impl UiView for ToolsWindow {
     fn init(&mut self, ctx: &mut bones_kernel::bus::ModuleContext) -> Result<(), String> {
         ctx.subscribe(bones_kernel::messages::instance::Launched::TOPIC);
         self.window = ctx.get_service::<WindowControl>().cloned();
@@ -1107,8 +1107,8 @@ impl UiView for ThingsWindow {
             id if id >= SETTINGS => self.setting_event(&event),
             RELOAD => self.reload_all(),
             OPEN_FOLDER => {
-                let _ = std::fs::create_dir_all(&self.things_dir);
-                if let Err(err) = open::that(&self.things_dir) {
+                let _ = std::fs::create_dir_all(&self.tools_dir);
+                if let Err(err) = open::that(&self.tools_dir) {
                     self.notice = Some(format!("Could not open the folder: {err}"));
                 }
             }
@@ -1121,23 +1121,23 @@ impl UiView for ThingsWindow {
             }
             id if id >= ROWS => {
                 let index = ((id - ROWS) / 10) as usize;
-                let Some(thing) = self.rows.get(index).cloned() else {
+                let Some(tool) = self.rows.get(index).cloned() else {
                     return;
                 };
                 let base = ROWS + index as u32 * 10;
                 if let Some(answer) = PromptAnswer::from_event(base + PROMPT, &event) {
-                    self.answer(&thing, answer);
+                    self.answer(&tool, answer);
                 } else if id == base + ENABLE {
                     if let Event::Toggled { on, .. } = event {
-                        self.set_enabled(&thing, on);
+                        self.set_enabled(&tool, on);
                     }
                 } else if id == base + SELECT {
                     self.app_page = false;
-                    self.selected = Some(thing);
+                    self.selected = Some(tool);
                 } else if id == base + TAB_OVERVIEW {
-                    self.tabs.insert(thing, Tab::Overview);
+                    self.tabs.insert(tool, Tab::Overview);
                 } else if id == base + TAB_SETTINGS {
-                    self.tabs.insert(thing, Tab::Settings);
+                    self.tabs.insert(tool, Tab::Settings);
                 }
             }
             _ => {}

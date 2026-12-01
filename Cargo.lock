@@ -392,6 +392,7 @@ dependencies = [
  "bones-kernel",
  "bones-module-lua",
  "cozy-tools-desktop",
+ "cozy-tools-tools",
  "dirs",
  "open",
  "sdl3",
@@ -419,6 +420,10 @@ version = "0.1.0"
 dependencies = [
  "bones-launcher",
 ]
+
+[[package]]
+name = "cozy-tools-tools"
+version = "0.1.0"
 
 [[package]]
 name = "cpufeatures"
