@@ -47,3 +47,11 @@ The built-in tiler Tool. Windows only in v1.
 - **Enlarging**: A stacked window that is maximized leaves its stack, which shows the next window and counts one fewer; restored, it rejoins that stack.
 - **Stacking on purpose**: Dropping a dragged window on the middle third of a tile stacks it there even when there is room for its own tile; a setting makes that swap the two tiles instead, and another makes every new window join the focused tile. Stacks are kept when the monitors change; only the windows of a monitor that went away move to another one, each stack together.
 - **Also**: The badge sits above its window only, so windows in front of that window cover it too. Dragging the shown window out of the stack onto another tile's edge puts it in a new cell there, onto an edge of its own tile splits that tile, the window taking that side, onto another tile's middle adds it to that tile's stack, and onto no tile floats it where it was dropped; back over its own tile, the tile is previewed and the window returns to it; the old stack's count goes down by one, and its badge goes when one window is left.
+
+## UC-TILE-07: A maximized window covers the mosaic, never mixes with it
+
+- **Actor**: Desktop user.
+- **Goal**: See either one maximized window or the whole mosaic on a monitor, never tiles showing over a maximized window.
+- **Flow**: Maximize a window, then open a new window, or bring a tiled window on the same monitor forward with Alt+Tab, the taskbar, or the app itself.
+- **Success**: The maximized window is restored into its tile, without taking focus, before the tile comes forward, so the mosaic is whole again. While a window is maximized, the frames, tab strips, and badges of the tiles it covers are hidden, and the focus hotkeys do nothing; the swap hotkeys restore it and then move it. This follows COSMIC's tiling.
+- **Also**: Floating windows, such as the maximized app's own dialogs, open over it and leave it maximized. A maximized window on another monitor is not affected.

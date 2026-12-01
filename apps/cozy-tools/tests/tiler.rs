@@ -47,6 +47,10 @@ struct Screen {
     menus: Vec<(u32, Vec<cozy_tools_desktop::MenuItem>, Point)>,
     /// Sizes windows refuse to go below, as real apps do.
     minimums: std::collections::HashMap<Id, (i32, i32)>,
+    /// Windows maximized now; restoring one ends that, as on Windows.
+    maximized: std::collections::HashSet<Id>,
+    /// Every restore asked for.
+    restored: Vec<Id>,
 }
 
 struct Fake(Arc<Mutex<Screen>>);
@@ -144,6 +148,11 @@ impl Backend for Fake {
     }
     fn restore(&mut self, id: Id) -> Result<(), String> {
         let mut screen = self.0.lock().unwrap();
+        screen.restored.push(id);
+        if screen.maximized.remove(&id) {
+            screen.pending.push(RawEvent::Maximized(id, false));
+            return Ok(());
+        }
         screen.minimized.retain(|m| *m != id);
         screen.pending.push(RawEvent::Opened(window(id)));
         Ok(())
@@ -253,7 +262,17 @@ impl World {
     }
 
     fn event(&mut self, event: RawEvent) {
-        self.screen.lock().unwrap().pending.push(event);
+        {
+            let mut screen = self.screen.lock().unwrap();
+            if let RawEvent::Maximized(id, on) = event {
+                if on {
+                    screen.maximized.insert(id);
+                } else {
+                    screen.maximized.remove(&id);
+                }
+            }
+            screen.pending.push(event);
+        }
         self.frame();
         // A Lua error quarantines the tiler, after which nothing moves and an
         // assertion about moves can pass by accident.
@@ -536,7 +555,15 @@ fn a_maximized_window_is_left_maximized_until_restored() {
     world.event(RawEvent::Maximized(1, true));
     world.event(RawEvent::Moved(1, WORK));
     world.screen.lock().unwrap().moves.clear();
-    world.event(RawEvent::Opened(window(3)));
+    world.event(RawEvent::Moved(
+        2,
+        Rect {
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+        },
+    ));
     assert!(
         !world.last_moves().contains_key(&1),
         "{:?}",
@@ -544,6 +571,63 @@ fn a_maximized_window_is_left_maximized_until_restored() {
     );
     world.event(RawEvent::Maximized(1, false));
     assert!(world.last_moves().contains_key(&1));
+}
+
+#[test]
+fn a_new_window_restores_a_maximized_one_into_its_tile() {
+    let mut world = world(None, &[1, 2]);
+    world.event(RawEvent::Maximized(1, true));
+    world.event(RawEvent::Moved(1, WORK));
+    world.screen.lock().unwrap().moves.clear();
+    world.event(RawEvent::Opened(window(3)));
+    assert_eq!(world.screen.lock().unwrap().restored, vec![1]);
+    assert!(world.screen.lock().unwrap().maximized.is_empty());
+    assert!(
+        world.last_moves().contains_key(&1),
+        "{:?}",
+        world.last_moves()
+    );
+}
+
+#[test]
+fn focusing_a_tile_restores_the_maximized_window_over_it() {
+    let mut world = world(None, &[1, 2]);
+    world.event(RawEvent::Focused(1));
+    world.event(RawEvent::Maximized(1, true));
+    world.event(RawEvent::Focused(2));
+    assert_eq!(world.screen.lock().unwrap().restored, vec![1]);
+}
+
+#[test]
+fn a_maximized_window_keeps_its_place_while_it_has_focus() {
+    let mut world = world(None, &[1, 2]);
+    world.event(RawEvent::Maximized(1, true));
+    world.event(RawEvent::Focused(1));
+    // Focus hotkeys cannot reach the tiles under it.
+    world.press("alt+right");
+    assert!(world.screen.lock().unwrap().restored.is_empty());
+    assert!(world.screen.lock().unwrap().maximized.contains(&1));
+}
+
+#[test]
+fn swapping_a_maximized_window_restores_it_first() {
+    let mut world = world(None, &[1, 2]);
+    world.event(RawEvent::Maximized(1, true));
+    world.event(RawEvent::Focused(1));
+    world.press("alt+shift+right");
+    assert_eq!(world.screen.lock().unwrap().restored, vec![1]);
+}
+
+#[test]
+fn a_maximized_window_hides_the_badges_of_the_tiles_it_covers() {
+    let mut world = world(None, &[1, 3]);
+    world.screen.lock().unwrap().minimums.insert(2, (700, 0));
+    world.event(RawEvent::Opened(window(2)));
+    assert_eq!(badge_count(&world), 1);
+    // 2 and 3 share a tile; 1 has its own, and covers the stack maximized.
+    assert_eq!(world.screen.lock().unwrap().minimized, vec![3]);
+    world.event(RawEvent::Maximized(1, true));
+    assert_eq!(badge_count(&world), 0);
 }
 
 #[test]

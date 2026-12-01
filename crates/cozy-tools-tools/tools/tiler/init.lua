@@ -1,4 +1,4 @@
--- The tiler: a dwindle layout per monitor (UC-TILE-01 to 05).
+-- The tiler: a dwindle layout per monitor (UC-TILE-01 to 07).
 --
 -- Each monitor holds a tree. A leaf is a tile: one window, or a stack of
 -- windows of which one shows and the rest are minimized. A split divides its
@@ -211,6 +211,20 @@ local function tiled(id)
   return find_any(id) ~= nil
 end
 
+-- The maximized windows on a monitor, other than `except`. A maximized window
+-- covers the monitor's tiles, which never show or take focus under it, as in
+-- COSMIC: whatever brings a tile forward restores the maximized window first.
+local function maximized_on(monitor_id, except)
+  local out = {}
+  for id in pairs(maximized) do
+    local window = windows[id]
+    if id ~= except and window and not hidden[id] and key(window.monitor) == monitor_id then
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
 -- Overlays -----------------------------------------------------------------
 
 -- Whether a window covers a whole monitor, taskbar included, as a video
@@ -281,11 +295,12 @@ local function decorate()
     end
   end
   do
-    for _, tree in pairs(trees) do
+    for monitor_id, tree in pairs(trees) do
       for _, leaf in ipairs(leaves(tree)) do
         local rect = leaf.stack and #leaf.stack > 1 and placed[leaf.window]
         local shown_window = windows[leaf.window]
-        if rect and not fullscreen(shown_window) then
+        -- A maximized window over the tile hides its strip and badge too.
+        if rect and not fullscreen(shown_window) and #maximized_on(monitor_id, leaf.window) == 0 then
           -- One segment per member, in the gap above the tile.
           local n = #leaf.stack
           local width = rect.w // n
@@ -356,6 +371,17 @@ local function centre_float(id)
     rect = { x = work.x + (work.w - w) // 2, y = work.y + (work.h - h) // 2, w = w, h = h },
     raise = true,
   })
+end
+
+-- A tiled window came forward: restore every other maximized window on its
+-- monitor, without focus, so it returns to its tile and the mosaic is whole.
+-- Floating windows, such as a maximized app's own dialogs, never do this.
+local function uncover(id)
+  local window = windows[id]
+  if not window or not tiled(id) then return end
+  for _, other in ipairs(maximized_on(key(window.monitor), id)) do
+    bones.publish("desktop/windows/restore", { id = windows[other].id })
+  end
 end
 
 local function float(id, reason)
@@ -770,6 +796,8 @@ end
 local actions = {}
 for dir in pairs(DIRS) do
   actions["focus_" .. dir] = function()
+    -- The tiles under a maximized window cannot take focus.
+    if focused and maximized[focused] then return end
     local target = neighbour(dir)
     if target then bones.publish("desktop/windows/focus", { id = windows[target].id }) end
   end
@@ -777,6 +805,10 @@ for dir in pairs(DIRS) do
     local target = neighbour(dir)
     local a, b = focused and find_any(focused), target and find_any(target)
     if a and b then
+      -- Moving a maximized window restores it first; it lands in its new tile.
+      if maximized[focused] then
+        bones.publish("desktop/windows/restore", { id = windows[focused].id })
+      end
       swap_leaves(a, b)
       apply()
     end
@@ -846,6 +878,7 @@ local function on_opened(window)
     local place = places[id]
     places[id] = nil
     if not (place and restore_place(id, place)) then insert(id, true) end
+    uncover(id)
     apply()
   end
 end
@@ -1024,6 +1057,7 @@ local handlers = {
   ["desktop/windows/minimized"] = on_minimized,
   ["desktop/windows/focused"] = function(event)
     focused = key(event.id)
+    uncover(focused)
     decorate()
   end,
   ["desktop/windows/moved"] = on_moved,
