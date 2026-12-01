@@ -5,7 +5,7 @@ exclude = ["vendor/bones", "vendor/bones/crates/bones-messages"]
 
 # The app and its launcher ship together and share this version.
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 
 # SDL3's build script derives its cmake build type from these. A Debug SDL on
 # Windows links the debug CRT while rustc links the release one.

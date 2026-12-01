@@ -2,11 +2,27 @@
 
 Each release lists what changed for people who use cozy-tools. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-01
+
+cozy-tools takes its new name, and the parts it had built for itself (the Lua host, consent, the tray, and window management) now come from bones 6.0.0, which brings them to Linux desktops as well.
 
 ### Changed
 
 - The app is now called cozy-tools, and Things are now called Tools. Your Tools folder moves to `%APPDATA%\cozy-tools\tools` on Windows and `~/.config/cozy-tools/tools` on Linux, and the app installs into `~/.cozy-tools`.
+- The app has its own icon in Explorer, the taskbar, the tray, and its window; on Linux the desktop shows it for the window too.
+- Updates are installed only when the release lists a checksum for the download, and the download matches it.
+
+### App
+
+- The tray icon and Start in the tray now work on Linux desktops that have a tray.
+- Start with Windows is now Start when I sign in, and also works on Linux.
+
+### Tools window
+
+- Tool settings are grouped in tabs.
+- Colour settings open a colour picker beside the text field.
+- Number settings show their unit after the slider value.
+- A refused text is marked on its own field, with the reason below it.
 
 ### Tiler
 
@@ -41,4 +57,5 @@ The first release: a desktop app built on bones whose tools, called Things, are 
 - Installs per user without administrator rights on Windows x64, Windows ARM64, and Linux x64, and updates itself from GitHub releases; your Things folder is never touched by an update.
 - On Linux the app and the Things window run; the tiler reports that window management is not supported there.
 
+[0.2.0]: https://github.com/an-dr/cozy-tools/releases/tag/v0.2.0
 [0.1.0]: https://github.com/an-dr/cozy-tools/releases/tag/v0.1.0
