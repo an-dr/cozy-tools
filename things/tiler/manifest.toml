@@ -200,6 +200,6 @@ default = "alt+shift+n"
 key = "trace"
 type = "bool"
 label = "Trace window positions"
-description = 'Records every window event and every move the tiler asks for, one JSON object per line, to window-trace.jsonl in %LOCALAPPDATA%\home-feeling. Turn it on, reproduce a layout problem, turn it off, and share the file. Window titles are included.'
+description = 'Records every window event and every move the tiler asks for, one JSON object per line, to window-trace.jsonl in %LOCALAPPDATA%\cozy-tools. Turn it on, reproduce a layout problem, turn it off, and share the file. Window titles are included.'
 section = "Diagnostics"
 default = false

@@ -6,7 +6,7 @@ A Thing can move windows and capture hotkeys, so a Thing someone else wrote is a
 
 ## Decision
 
-A Thing's manifest lists the capabilities it requests. `bones-consent` shows the request to the user, stores the answer per guest and request, and produces the deny-list for everything not granted. The composition root gives that deny-list to the guest host. A new Thing, or one whose request changes, waits until the user answers. `bones-consent` names neither Lua nor home-feeling, so it serves the WASM host as well and can move into bones.
+A Thing's manifest lists the capabilities it requests. `bones-consent` shows the request to the user, stores the answer per guest and request, and produces the deny-list for everything not granted. The composition root gives that deny-list to the guest host. A new Thing, or one whose request changes, waits until the user answers. `bones-consent` names neither Lua nor cozy-tools, so it serves the WASM host as well and can move into bones.
 
 ## Rationale
 

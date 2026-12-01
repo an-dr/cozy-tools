@@ -385,6 +385,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "cozy-tools"
+version = "0.1.0"
+dependencies = [
+ "bones-consent",
+ "bones-kernel",
+ "bones-module-lua",
+ "cozy-tools-desktop",
+ "dirs",
+ "open",
+ "sdl3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tray-icon",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "cozy-tools-desktop"
+version = "0.1.0"
+dependencies = [
+ "bones-kernel-infra",
+ "bones-messages",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "cozy-tools-launcher"
+version = "0.1.0"
+dependencies = [
+ "bones-launcher",
+]
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -989,42 +1025,6 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
-
-[[package]]
-name = "home-feeling"
-version = "0.1.0"
-dependencies = [
- "bones-consent",
- "bones-kernel",
- "bones-module-lua",
- "dirs",
- "home-feeling-desktop",
- "open",
- "sdl3",
- "serde",
- "serde_json",
- "tempfile",
- "tray-icon",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "home-feeling-desktop"
-version = "0.1.0"
-dependencies = [
- "bones-kernel-infra",
- "bones-messages",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "home-feeling-launcher"
-version = "0.1.0"
-dependencies = [
- "bones-launcher",
-]
 
 [[package]]
 name = "icu_collections"

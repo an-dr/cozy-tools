@@ -6,10 +6,10 @@ use std::time::Duration;
 use bones_kernel::bus::{Bus, Envelope, Handler, Module, ModuleContext, Registry, ServiceRegistry};
 use bones_kernel::logging::Logger;
 use bones_module_lua::{GuestState, LuaControl, LuaHost};
-use home_feeling_desktop::protocol::{
+use cozy_tools_desktop::protocol::{
     Capabilities, Id, Monitor, Overlay, Point, Rect, Snapshot, WindowInfo,
 };
-use home_feeling_desktop::{Backend, Desktop, Hotkey, RawEvent, Unsupported};
+use cozy_tools_desktop::{Backend, Desktop, Hotkey, RawEvent, Unsupported};
 
 const WORK: Rect = Rect {
     x: 0,
@@ -44,7 +44,7 @@ struct Screen {
     /// The window each badge was asked to sit above.
     attached: Vec<Id>,
     /// Popup menus asked for: key, items, and where.
-    menus: Vec<(u32, Vec<home_feeling_desktop::MenuItem>, Point)>,
+    menus: Vec<(u32, Vec<cozy_tools_desktop::MenuItem>, Point)>,
     /// Sizes windows refuse to go below, as real apps do.
     minimums: std::collections::HashMap<Id, (i32, i32)>,
 }
@@ -136,7 +136,7 @@ impl Backend for Fake {
     fn show_menu(
         &mut self,
         key: u32,
-        items: &[home_feeling_desktop::MenuItem],
+        items: &[cozy_tools_desktop::MenuItem],
         at: Point,
         _: &str,
     ) {

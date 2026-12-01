@@ -6,7 +6,7 @@ The Lua host needs a contract and a Lua engine. A contract of its own would spli
 
 ## Decision
 
-`bones-module-lua` is a native module with the contract of `bones-module-wasm`: the same lifecycle and `core/lifecycle` events, time budget and quarantine, reload that keeps the old instance on failure, and deny-lists enforced on the guest's endpoint. It names nothing of home-feeling. The engine is Luau, embedded through `mlua`, with one Lua state per guest, a memory limit, and its interrupt callback enforcing the time budget.
+`bones-module-lua` is a native module with the contract of `bones-module-wasm`: the same lifecycle and `core/lifecycle` events, time budget and quarantine, reload that keeps the old instance on failure, and deny-lists enforced on the guest's endpoint. It names nothing of cozy-tools. The engine is Luau, embedded through `mlua`, with one Lua state per guest, a memory limit, and its interrupt callback enforcing the time budget.
 
 ## Rationale
 

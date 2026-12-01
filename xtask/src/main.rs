@@ -1,6 +1,6 @@
 //! `cargo xtask package --platform <p> [--target <triple>] [--tag v<version>]`
-//! builds a release and writes `release/home-feeling-<version>-<p>.zip` with the
-//! `home-feeling-<p>.json` manifest the self-updater reads.
+//! builds a release and writes `release/cozy-tools-<version>-<p>.zip` with the
+//! `cozy-tools-<p>.json` manifest the self-updater reads.
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 const PLATFORMS: [&str; 3] = ["windows-x64", "windows-arm64", "linux-x64"];
-const BINARIES: [&str; 2] = ["home-feeling-app", "home-feeling-launcher"];
-const REPOSITORY: &str = "an-dr/home-feeling";
+const BINARIES: [&str; 2] = ["cozy-tools-app", "cozy-tools-launcher"];
+const REPOSITORY: &str = "an-dr/cozy-tools";
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -66,7 +66,7 @@ fn run() -> Result {
     };
     let output = root.join("release");
     fs::create_dir_all(&output)?;
-    let zip_name = format!("home-feeling-{version}-{platform}.zip");
+    let zip_name = format!("cozy-tools-{version}-{platform}.zip");
     let zip_path = output.join(&zip_name);
     write_zip(&bin_dir, suffix, &zip_path)?;
     let mut hash = Sha256::new();
@@ -78,7 +78,7 @@ fn run() -> Result {
         "sha256": sha256,
     });
     fs::write(
-        output.join(format!("home-feeling-{platform}.json")),
+        output.join(format!("cozy-tools-{platform}.json")),
         serde_json::to_string_pretty(&manifest)?,
     )?;
     println!("{}", zip_path.display());
@@ -91,9 +91,9 @@ fn build(root: &Path, target: Option<&str>) -> Result {
         "build",
         "--release",
         "-p",
-        "home-feeling",
+        "cozy-tools",
         "-p",
-        "home-feeling-launcher",
+        "cozy-tools-launcher",
     ]);
     if let Some(triple) = target {
         cargo.args(["--target", triple]);

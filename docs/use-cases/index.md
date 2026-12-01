@@ -1,6 +1,6 @@
 # Use cases
 
-What home-feeling must do, and what its users see when it works. Identifiers are stable: a use case is never renumbered.
+What cozy-tools must do, and what its users see when it works. Identifiers are stable: a use case is never renumbered.
 
 ## Actors
 

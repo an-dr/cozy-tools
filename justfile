@@ -12,7 +12,7 @@ submodules:
 
 # Build and start the app.
 run:
-    cargo run -p home-feeling
+    cargo run -p cozy-tools
 
 # Build every crate.
 build:
@@ -44,12 +44,12 @@ package platform=host_platform:
 # Unpack this machine's release into a fresh dist/, ready to run.
 [unix]
 dist:
-    zip="$(cargo xtask package --platform {{host_platform}} | tail -n 1)" && rm -rf dist && mkdir dist && unzip -q "$zip" -d dist && echo "Run dist/home-feeling-app"
+    zip="$(cargo xtask package --platform {{host_platform}} | tail -n 1)" && rm -rf dist && mkdir dist && unzip -q "$zip" -d dist && echo "Run dist/cozy-tools-app"
 
 # Unpack this machine's release into a fresh dist/, ready to run.
 [windows]
 dist:
-    $zip = cargo xtask package --platform {{host_platform}} | Select-Object -Last 1; if (Test-Path dist) { Remove-Item -Recurse -Force dist }; Expand-Archive $zip dist; "Run dist\home-feeling-app.exe"
+    $zip = cargo xtask package --platform {{host_platform}} | Select-Object -Last 1; if (Test-Path dist) { Remove-Item -Recurse -Force dist }; Expand-Archive $zip dist; "Run dist\cozy-tools-app.exe"
 
 # List the Linux packages bones needs to build SDL3.
 [linux]

@@ -1,4 +1,4 @@
-//! The permanent entry point, installed at the install root as `home-feeling`.
+//! The permanent entry point, installed at the install root as `cozy-tools`.
 //! All the work is `bones_launcher`'s: it starts the newest installed version.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -14,9 +14,9 @@ fn main() {
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let app = if cfg!(windows) {
-        "home-feeling-app.exe"
+        "cozy-tools-app.exe"
     } else {
-        "home-feeling-app"
+        "cozy-tools-app"
     };
     if let Err(error) = bones_launcher::run(app, &install_dir, &args) {
         report_error(&format!("{error}\n"));

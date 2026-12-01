@@ -27,7 +27,7 @@ use crate::settings::{AppSettings, Settings};
 use crate::tray::{Tray, TrayAction};
 
 /// The module name, under which bones shows this window's trees.
-pub const NAME: &str = "home-feeling";
+pub const NAME: &str = "cozy-tools";
 
 const RELOAD: u32 = 1;
 const OPEN_FOLDER: u32 = 2;
@@ -339,7 +339,7 @@ impl ThingsWindow {
         let draft_key = format!("{thing}/{}", setting.key);
         let checked = setting.accept(&proposed).and_then(|value| match &value {
             Value::String(text) if setting.kind == Kind::Keys && !text.is_empty() => {
-                home_feeling_desktop::Hotkey::parse(text)?;
+                cozy_tools_desktop::Hotkey::parse(text)?;
                 let current = bones_consent::values(specs, &self.settings.chosen(&thing));
                 let taken = specs.iter().find(|other| {
                     other.kind == Kind::Keys
@@ -369,11 +369,11 @@ impl ThingsWindow {
 
     /// While a hotkey setting listens, reads the keyboard once per frame.
     fn poll_recording(&mut self) {
-        use home_feeling_desktop::Capture;
+        use cozy_tools_desktop::Capture;
         let Some((thing, key)) = self.recording.clone() else {
             return;
         };
-        let text = match home_feeling_desktop::capture_hotkey() {
+        let text = match cozy_tools_desktop::capture_hotkey() {
             Capture::Waiting => return,
             Capture::Combo(text) => text,
             Capture::Cleared => String::new(),
@@ -747,7 +747,7 @@ impl ThingsWindow {
         children.push(Separator.node(0));
         children.push(
             Selectable {
-                label: "home-feeling settings".into(),
+                label: "cozy-tools settings".into(),
                 selected: self.app_page,
             }
             .node(APP_PAGE),
@@ -781,7 +781,7 @@ impl ThingsWindow {
         if self.app_page {
             children.push(
                 Heading {
-                    text: "home-feeling".into(),
+                    text: "cozy-tools".into(),
                 }
                 .node(0),
             );
@@ -923,7 +923,7 @@ impl ThingsWindow {
         while let Ok(state) = self.updates.results.try_recv() {
             if state == UpdateState::Installed {
                 self.notice = Some(match installation::register() {
-                    Ok(()) => "Installed. Start home-feeling from your application list.".into(),
+                    Ok(()) => "Installed. Start cozy-tools from your application list.".into(),
                     Err(err) => format!("Installed, but not added to the application list: {err}"),
                 });
             }

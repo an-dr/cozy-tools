@@ -1,5 +1,5 @@
 [package]
-name = "home-feeling-launcher"
+name = "cozy-tools-launcher"
 version.workspace = true
 edition = "2021"
 

@@ -6,7 +6,7 @@ Tiling needs fast, platform-specific calls: window events, positions, and hotkey
 
 ## Decision
 
-`home-feeling-desktop` is a native module offering mechanisms on the bus: list and watch windows and monitors, move and resize windows, set focus, register global hotkeys, draw overlays, and report which of these the platform supports. Decisions such as layout, gaps, and when to float live in Lua Things, starting with the tiler.
+`cozy-tools-desktop` is a native module offering mechanisms on the bus: list and watch windows and monitors, move and resize windows, set focus, register global hotkeys, draw overlays, and report which of these the platform supports. Decisions such as layout, gaps, and when to float live in Lua Things, starting with the tiler.
 
 ## Rationale
 

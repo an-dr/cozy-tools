@@ -45,7 +45,7 @@ fn run() -> bones_kernel::Result<()> {
         cwd: std::env::current_dir().unwrap_or_default(),
     };
     let primary = match bones_kernel::instance::claim(
-        "home-feeling",
+        "cozy-tools",
         handoff,
         std::time::Duration::from_secs(2),
     ) {
@@ -70,7 +70,7 @@ fn run() -> bones_kernel::Result<()> {
         let _ = autostart::set(true, app.start_minimized);
     }
     // Written only while a Thing asks for it (the tiler's Diagnostics setting).
-    let trace = home_feeling_desktop::Trace::new(data_dir.join("window-trace.jsonl"));
+    let trace = cozy_tools_desktop::Trace::new(data_dir.join("window-trace.jsonl"));
 
     let mut lua = LuaHost::new(logger.clone()).guests_dir(&things_dir);
     let mut startup = Vec::new();
@@ -102,9 +102,9 @@ fn run() -> bones_kernel::Result<()> {
         .module(installation::UpdateBridge::new(update_rx, result_tx))
         // Before the Lua host, so Things can query it during their own init.
         .module(
-            home_feeling_desktop::Desktop::new(
+            cozy_tools_desktop::Desktop::new(
                 logger.clone(),
-                home_feeling_desktop::native_backend(),
+                cozy_tools_desktop::native_backend(),
             )
             .trace(trace),
         )

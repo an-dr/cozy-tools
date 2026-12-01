@@ -6,7 +6,7 @@ The app must install without administrator rights on Windows and Linux and updat
 
 ## Decision
 
-Distribute the way [crossWall](https://github.com/an-dr/cross-wall) does: a per-user install under `~/.home-feeling`, a stable launcher built on `bones-launcher` that starts the newest installed version, packages from `cargo xtask package`, install scripts that verify checksums, and GitHub Releases published by CI from a version tag, which installed apps update from. Built-in Things are copied to the user's Things folder on first run, and updates never overwrite them.
+Distribute the way [crossWall](https://github.com/an-dr/cross-wall) does: a per-user install under `~/.cozy-tools`, a stable launcher built on `bones-launcher` that starts the newest installed version, packages from `cargo xtask package`, install scripts that verify checksums, and GitHub Releases published by CI from a version tag, which installed apps update from. Built-in Things are copied to the user's Things folder on first run, and updates never overwrite them.
 
 ## Rationale
 

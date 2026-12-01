@@ -14,22 +14,22 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The name people see: window title, shortcuts, and the application list.
-pub const NAME: &str = "home-feeling";
+pub const NAME: &str = "cozy-tools";
 
 fn identity() -> AppIdentity {
     AppIdentity {
-        install_dir_name: ".home-feeling",
-        install_env_var: "HOME_FEELING_INSTALL_DIR",
-        launcher_stem: "home-feeling",
-        app_stem: "home-feeling-app",
+        install_dir_name: ".cozy-tools",
+        install_env_var: "COZY_TOOLS_INSTALL_DIR",
+        launcher_stem: "cozy-tools",
+        app_stem: "cozy-tools-app",
     }
 }
 
 pub fn config() -> UpgradeConfig {
     let source = ReleaseSource::GitHub {
         owner: "an-dr".into(),
-        repo: "home-feeling".into(),
-        app: "home-feeling".into(),
+        repo: "cozy-tools".into(),
+        app: "cozy-tools".into(),
     };
     UpgradeConfig::new(identity(), source, VERSION)
 }
@@ -71,10 +71,10 @@ fn integration() -> Result<(Integration<'static>, Locations), String> {
         Locations::for_current_user().ok_or("Registration is not available on this system.")?;
     Ok((
         Integration {
-            id: "home-feeling",
+            id: "cozy-tools",
             name: NAME,
             comment: "Desktop tools you edit in Lua",
-            open_label: "Open in home-feeling",
+            open_label: "Open in cozy-tools",
             categories: "Utility;",
             // The launcher path survives updates; a version folder's does not.
             executable: dir.join(identity().launcher_exe()),

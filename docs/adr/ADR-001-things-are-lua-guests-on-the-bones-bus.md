@@ -10,7 +10,7 @@ A Thing is a Lua guest on the bones bus. It reaches the rest of the system only 
 
 ## Rationale
 
-The bus already makes guests and native modules indistinguishable, so a Lua guest gets every module, present and future, without new bindings. The same boundary makes sandboxing, hot reload, and deny-lists possible, and keeps the Lua host free of anything specific to home-feeling.
+The bus already makes guests and native modules indistinguishable, so a Lua guest gets every module, present and future, without new bindings. The same boundary makes sandboxing, hot reload, and deny-lists possible, and keeps the Lua host free of anything specific to cozy-tools.
 
 ## Rejected alternatives
 

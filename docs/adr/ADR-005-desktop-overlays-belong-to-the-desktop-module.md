@@ -6,7 +6,7 @@ The tiler draws a border around the focused window, which needs transparent, cli
 
 ## Decision
 
-In v1, overlays are a capability of `home-feeling-desktop`. A Thing asks for simple shapes, such as borders and rectangles, at screen positions, and the module draws them in windows that take no clicks, focus, or taskbar entry. Overlays a Thing owns are removed when it stops.
+In v1, overlays are a capability of `cozy-tools-desktop`. A Thing asks for simple shapes, such as borders and rectangles, at screen positions, and the module draws them in windows that take no clicks, focus, or taskbar entry. Overlays a Thing owns are removed when it stops.
 
 ## Rationale
 

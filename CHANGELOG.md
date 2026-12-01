@@ -1,6 +1,6 @@
 # Changelog
 
-Each release lists what changed for people who use home-feeling. Versions follow [Semantic Versioning](https://semver.org/).
+Each release lists what changed for people who use cozy-tools. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [0.1.0] - 2026-11-25
 
@@ -27,8 +27,8 @@ The first release: a desktop app built on bones whose tools, called Things, are 
 ### App
 
 - A tray icon keeps the app running when its window is closed; one copy runs per user.
-- The home-feeling settings page holds Start with Windows, Start in the tray, updates, and installation.
+- The cozy-tools settings page holds Start with Windows, Start in the tray, updates, and installation.
 - Installs per user without administrator rights on Windows x64, Windows ARM64, and Linux x64, and updates itself from GitHub releases; your Things folder is never touched by an update.
 - On Linux the app and the Things window run; the tiler reports that window management is not supported there.
 
-[0.1.0]: https://github.com/an-dr/home-feeling/releases/tag/v0.1.0
+[0.1.0]: https://github.com/an-dr/cozy-tools/releases/tag/v0.1.0
