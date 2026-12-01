@@ -395,12 +395,14 @@ dependencies = [
  "cozy-tools-tools",
  "dirs",
  "open",
+ "png 0.17.16",
  "sdl3",
  "serde",
  "serde_json",
  "tempfile",
  "tray-icon",
  "windows-sys 0.61.2",
+ "winresource",
 ]
 
 [[package]]
@@ -419,6 +421,7 @@ name = "cozy-tools-launcher"
 version = "0.1.0"
 dependencies = [
  "bones-launcher",
+ "winresource",
 ]
 
 [[package]]

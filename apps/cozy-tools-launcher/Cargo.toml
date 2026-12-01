@@ -5,3 +5,6 @@ edition = "2021"
 
 [dependencies]
 bones-launcher = { path = "../../vendor/bones/crates/bones-launcher" }
+
+[build-dependencies]
+winresource = "0.1"

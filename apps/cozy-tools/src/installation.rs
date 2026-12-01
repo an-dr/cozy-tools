@@ -9,12 +9,14 @@ use bones_kernel::messages::upgrader::{Action, Outcome, Request, Result as Upgra
 use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
 use bones_kernel::upgrade::{AppIdentity, ReleaseSource, UpgradeConfig, UpgradeModule};
 
-/// The icon desktop registration installs.
-const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
+/// The app icon: desktop registration installs it, and the tray shows it.
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The name people see: window title, shortcuts, and the application list.
 pub const NAME: &str = "cozy-tools";
+/// The desktop entry id; the window reports it as its app id.
+pub const DESKTOP_ID: &str = "cozy-tools";
 
 fn identity() -> AppIdentity {
     AppIdentity {
@@ -71,7 +73,7 @@ fn integration() -> Result<(Integration<'static>, Locations), String> {
         Locations::for_current_user().ok_or("Registration is not available on this system.")?;
     Ok((
         Integration {
-            id: "cozy-tools",
+            id: DESKTOP_ID,
             name: NAME,
             comment: "Desktop tools you edit in Lua",
             open_label: "Open in cozy-tools",

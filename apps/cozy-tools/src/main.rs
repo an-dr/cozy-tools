@@ -94,6 +94,9 @@ fn run() -> bones_kernel::Result<()> {
     let (update_tx, update_rx) = std::sync::mpsc::channel();
     let (result_tx, result_rx) = std::sync::mpsc::channel();
 
+    // The Wayland app id and X11 window class: matching the desktop entry's
+    // id lets COSMIC, GNOME, and KDE show the installed icon for the window.
+    sdl3::hint::set("SDL_APP_ID", installation::DESKTOP_ID);
     let kernel = bones_kernel::Kernel::new()
         .logger(logger.clone())
         .window(installation::NAME, 900, 600)
