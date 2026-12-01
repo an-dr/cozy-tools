@@ -42,13 +42,6 @@ fn run() -> Result {
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let version = app_version(&fs::read_to_string(root.join("Cargo.toml"))?)?;
-    let launcher = launcher_version(&fs::read_to_string(root.join(".cargo/config.toml"))?)?;
-    if launcher != version {
-        let message = format!(
-            "UPGRADER_LAUNCHER_VERSION in .cargo/config.toml is {launcher} but the app is {version}; set both to the same value"
-        );
-        return Err(message.into());
-    }
     let tag = format!("v{version}");
     if option("--tag").is_some_and(|given| given != tag) {
         return Err(format!("release tag must match the app version: {tag}").into());
@@ -126,16 +119,6 @@ fn app_version(manifest: &str) -> Result<String> {
         .ok_or_else(|| "no version in the workspace manifest".into())
 }
 
-/// The version the launcher reports to the updater, from `.cargo/config.toml`.
-fn launcher_version(config: &str) -> Result<String> {
-    config
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("UPGRADER_LAUNCHER_VERSION"))
-        .and_then(|rest| rest.trim().strip_prefix('='))
-        .map(|value| value.trim().trim_matches('"').to_string())
-        .ok_or_else(|| "no UPGRADER_LAUNCHER_VERSION in .cargo/config.toml".into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,28 +130,5 @@ mod tests {
             "1.2.3"
         );
         assert!(app_version("[package]\n").is_err());
-    }
-
-    #[test]
-    fn reads_the_launcher_version() {
-        assert_eq!(
-            launcher_version("[env]\nUPGRADER_LAUNCHER_VERSION = \"0.2.0\"\n").unwrap(),
-            "0.2.0"
-        );
-        assert!(launcher_version("[env]\n").is_err());
-    }
-
-    /// Fails `cargo test` as soon as the two versions drift, long before a release.
-    #[test]
-    fn the_repository_keeps_both_versions_equal() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-        let app = app_version(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
-        let launcher =
-            launcher_version(&fs::read_to_string(root.join(".cargo/config.toml")).unwrap())
-                .unwrap();
-        assert_eq!(
-            app, launcher,
-            "set UPGRADER_LAUNCHER_VERSION in .cargo/config.toml to the app version"
-        );
     }
 }

@@ -3,8 +3,7 @@ resolver = "2"
 members = ["apps/cozy-tools", "apps/cozy-tools-launcher", "crates/cozy-tools-tools", "xtask"]
 exclude = ["vendor/bones", "vendor/bones/crates/bones-messages"]
 
-# The app and its launcher ship together and must report the same version;
-# UPGRADER_LAUNCHER_VERSION in .cargo/config.toml repeats it.
+# The app and its launcher ship together and share this version.
 [workspace.package]
 version = "0.1.0"
 

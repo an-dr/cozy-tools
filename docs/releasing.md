@@ -4,9 +4,9 @@
 
 Work lands on `dev`; `main` holds released versions only. A release goes in three steps:
 
-1. On `dev`, add the version's section to [CHANGELOG.md](../CHANGELOG.md), set the version in `[workspace.package]` of the root `Cargo.toml` and `UPGRADER_LAUNCHER_VERSION` in `.cargo/config.toml` to a release candidate such as `0.1.0-rc.1`, and push a matching tag. `cargo test` and `cargo xtask package` both fail when the two versions differ.
+1. On `dev`, add the version's section to [CHANGELOG.md](../CHANGELOG.md), set the version in `[workspace.package]` of the root `Cargo.toml` to a release candidate such as `0.1.0-rc.1`, and push a matching tag. `cargo xtask package --tag` fails when the tag does not match the version.
 2. Try the pre-release. Another candidate bumps the number, `0.1.0-rc.2`.
-3. On `dev`, set both versions to `0.1.0`, merge `dev` into `main` with a merge commit, and tag the merge commit.
+3. On `dev`, set the version to `0.1.0`, merge `dev` into `main` with a merge commit, and tag the merge commit.
 
 ```sh
 git tag v0.1.0-rc.1 && git push origin dev v0.1.0-rc.1
