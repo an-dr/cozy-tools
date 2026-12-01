@@ -6,14 +6,18 @@ The Lua host needs a contract and a Lua engine. A contract of its own would spli
 
 ## Decision
 
-`bones-module-lua` is a native module with the contract of `bones-module-wasm`: the same lifecycle and `core/lifecycle` events, time budget and quarantine, reload that keeps the old instance on failure, and deny-lists enforced on the guest's endpoint. It names nothing of home-feeling. The engine is Luau, embedded through `mlua`, with one Lua state per guest, a memory limit, and its interrupt callback enforcing the time budget.
+`bones-module-lua` is a native module with the contract of `bones-module-wasm`: the same lifecycle and `core/lifecycle` events, time budget and quarantine, reload that keeps the old instance on failure, and deny-lists enforced on the guest's endpoint. It names nothing of cozy-tools. The engine is Luau, embedded through `mlua`, with one Lua state per guest, a memory limit, and its interrupt callback enforcing the time budget.
 
 ## Rationale
 
-Matching the WASM host means a Thing author learns one model and bones can adopt the module without changing it. Luau's standard library has no file, process, or network access, so the `bones` table is a guest's only way out, and its interrupt callback gives the watchdog a place to stop a runaway script.
+Matching the WASM host means a Tool author learns one model and bones can adopt the module without changing it. Luau's standard library has no file, process, or network access, so the `bones` table is a guest's only way out, and its interrupt callback gives the watchdog a place to stop a runaway script.
 
 ## Rejected alternatives
 
 - LuaJIT: faster, but its standard library and FFI reach files, processes, and native code.
 - piccolo, a Lua written in Rust: pure Rust, but still experimental.
-- Rhai: easy to embed from Rust, but less familiar to Thing authors than Lua and with a smaller ecosystem.
+- Rhai: easy to embed from Rust, but less familiar to Tool authors than Lua and with a smaller ecosystem.
+
+## Since
+
+The Lua host moved into bones as `bones-module-lua`, behind the `lua` feature ([bones ADR-051](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-051-lua-guests-share-the-extension-contract.md)); cozy-tools uses it as `bones_kernel::lua`.

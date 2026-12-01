@@ -1,0 +1,10 @@
+[package]
+name = "cozy-tools-launcher"
+version.workspace = true
+edition = "2021"
+
+[dependencies]
+bones-execs = { path = "../../vendor/bones/crates/bones-execs" }
+
+[build-dependencies]
+winresource = "0.1"

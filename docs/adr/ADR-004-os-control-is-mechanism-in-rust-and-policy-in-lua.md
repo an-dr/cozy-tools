@@ -6,13 +6,17 @@ Tiling needs fast, platform-specific calls: window events, positions, and hotkey
 
 ## Decision
 
-`home-feeling-desktop` is a native module offering mechanisms on the bus: list and watch windows and monitors, move and resize windows, set focus, register global hotkeys, draw overlays, and report which of these the platform supports. Decisions such as layout, gaps, and when to float live in Lua Things, starting with the tiler.
+`cozy-tools-desktop` is a native module offering mechanisms on the bus: list and watch windows and monitors, move and resize windows, set focus, register global hotkeys, draw overlays, and report which of these the platform supports. Decisions such as layout, gaps, and when to float live in Lua Tools, starting with the tiler.
 
 ## Rationale
 
-Platform code and its edge cases, such as invisible frame borders and elevated windows, stay in Rust where they can be tested, and the behaviour stays editable. Later Things reuse the same mechanisms. Reporting capabilities lets a Thing explain itself where a mechanism is missing, such as on Linux in v1.
+Platform code and its edge cases, such as invisible frame borders and elevated windows, stay in Rust where they can be tested, and the behaviour stays editable. Later Tools reuse the same mechanisms. Reporting capabilities lets a Tool explain itself where a mechanism is missing, such as on Linux in v1.
 
 ## Rejected alternatives
 
 - The whole tiler in Rust: faster, but changing the layout would need a rebuild.
-- Raw OS calls exposed to Lua: breaks the sandbox and repeats platform work in every Thing.
+- Raw OS calls exposed to Lua: breaks the sandbox and repeats platform work in every Tool.
+
+## Since
+
+The module moved into bones as `bones-module-window-manager`, behind the `window-manager` feature, with its messages as core `window-manager/*` messages ([bones ADR-053](https://github.com/an-dr/bones/blob/main/docs/adr/ADR-053-window-management-is-mechanism-in-a-module.md)).

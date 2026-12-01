@@ -1,6 +1,6 @@
 //! `cargo xtask package --platform <p> [--target <triple>] [--tag v<version>]`
-//! builds a release and writes `release/home-feeling-<version>-<p>.zip` with the
-//! `home-feeling-<p>.json` manifest the self-updater reads.
+//! builds a release and writes `release/cozy-tools-<version>-<p>.zip` with the
+//! `cozy-tools-<p>.json` manifest the self-updater reads.
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 const PLATFORMS: [&str; 3] = ["windows-x64", "windows-arm64", "linux-x64"];
-const BINARIES: [&str; 2] = ["home-feeling-app", "home-feeling-launcher"];
-const REPOSITORY: &str = "an-dr/home-feeling";
+const BINARIES: [&str; 2] = ["cozy-tools-app", "cozy-tools-launcher"];
+const REPOSITORY: &str = "an-dr/cozy-tools";
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -41,20 +41,14 @@ fn run() -> Result {
         return Err(format!("unsupported platform {platform}; use one of {PLATFORMS:?}").into());
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let version = app_version(&fs::read_to_string(root.join("Cargo.toml"))?)?;
-    let launcher = launcher_version(&fs::read_to_string(root.join(".cargo/config.toml"))?)?;
-    if launcher != version {
-        let message = format!(
-            "UPGRADER_LAUNCHER_VERSION in .cargo/config.toml is {launcher} but the app is {version}; set both to the same value"
-        );
-        return Err(message.into());
-    }
+    let workspace = app_version(&fs::read_to_string(root.join("Cargo.toml"))?)?;
+    let version = match option("--tag") {
+        Some(tag) => release_version(&workspace, &tag)?,
+        None => workspace,
+    };
     let tag = format!("v{version}");
-    if option("--tag").is_some_and(|given| given != tag) {
-        return Err(format!("release tag must match the app version: {tag}").into());
-    }
     let target = option("--target");
-    build(&root, target.as_deref())?;
+    build(&root, target.as_deref(), &version)?;
     let bin_dir = match &target {
         Some(triple) => root.join("target").join(triple).join("release"),
         None => root.join("target/release"),
@@ -66,7 +60,7 @@ fn run() -> Result {
     };
     let output = root.join("release");
     fs::create_dir_all(&output)?;
-    let zip_name = format!("home-feeling-{version}-{platform}.zip");
+    let zip_name = format!("cozy-tools-{version}-{platform}.zip");
     let zip_path = output.join(&zip_name);
     write_zip(&bin_dir, suffix, &zip_path)?;
     let mut hash = Sha256::new();
@@ -78,22 +72,24 @@ fn run() -> Result {
         "sha256": sha256,
     });
     fs::write(
-        output.join(format!("home-feeling-{platform}.json")),
+        output.join(format!("cozy-tools-{platform}.json")),
         serde_json::to_string_pretty(&manifest)?,
     )?;
     println!("{}", zip_path.display());
     Ok(())
 }
 
-fn build(root: &Path, target: Option<&str>) -> Result {
+fn build(root: &Path, target: Option<&str>, version: &str) -> Result {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    // The app reports this version, so a release candidate's build says so.
+    cargo.env("COZY_TOOLS_VERSION", version);
     cargo.current_dir(root).args([
         "build",
         "--release",
         "-p",
-        "home-feeling",
+        "cozy-tools",
         "-p",
-        "home-feeling-launcher",
+        "cozy-tools-launcher",
     ]);
     if let Some(triple) = target {
         cargo.args(["--target", triple]);
@@ -126,14 +122,23 @@ fn app_version(manifest: &str) -> Result<String> {
         .ok_or_else(|| "no version in the workspace manifest".into())
 }
 
-/// The version the launcher reports to the updater, from `.cargo/config.toml`.
-fn launcher_version(config: &str) -> Result<String> {
-    config
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("UPGRADER_LAUNCHER_VERSION"))
-        .and_then(|rest| rest.trim().strip_prefix('='))
-        .map(|value| value.trim().trim_matches('"').to_string())
-        .ok_or_else(|| "no UPGRADER_LAUNCHER_VERSION in .cargo/config.toml".into())
+/// The version a release tag builds: `v<workspace>` itself, or a pre-release of
+/// it such as `v<workspace>-rc.1`. Any other tag is refused.
+fn release_version(workspace: &str, tag: &str) -> Result<String> {
+    let refuse = || {
+        format!("release tag {tag} must be v{workspace} or a pre-release of it, such as v{workspace}-rc.1")
+    };
+    let version = tag.strip_prefix('v').ok_or_else(refuse)?;
+    let matches = version == workspace
+        || version
+            .strip_prefix(workspace)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|pre| !pre.is_empty());
+    if matches {
+        Ok(version.to_string())
+    } else {
+        Err(refuse().into())
+    }
 }
 
 #[cfg(test)]
@@ -150,25 +155,25 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_launcher_version() {
+    fn a_tag_builds_its_own_version() {
+        assert_eq!(release_version("0.2.0", "v0.2.0").unwrap(), "0.2.0");
         assert_eq!(
-            launcher_version("[env]\nUPGRADER_LAUNCHER_VERSION = \"0.2.0\"\n").unwrap(),
-            "0.2.0"
+            release_version("0.2.0", "v0.2.0-rc.1").unwrap(),
+            "0.2.0-rc.1"
         );
-        assert!(launcher_version("[env]\n").is_err());
     }
 
-    /// Fails `cargo test` as soon as the two versions drift, long before a release.
     #[test]
-    fn the_repository_keeps_both_versions_equal() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-        let app = app_version(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
-        let launcher =
-            launcher_version(&fs::read_to_string(root.join(".cargo/config.toml")).unwrap())
-                .unwrap();
-        assert_eq!(
-            app, launcher,
-            "set UPGRADER_LAUNCHER_VERSION in .cargo/config.toml to the app version"
-        );
+    fn a_tag_of_another_version_is_refused() {
+        for tag in [
+            "0.2.0",
+            "v0.3.0",
+            "v0.3.0-rc.1",
+            "v0.2.0-",
+            "v0.2.01",
+            "v0.2.0.1",
+        ] {
+            assert!(release_version("0.2.0", tag).is_err(), "{tag}");
+        }
     }
 }
