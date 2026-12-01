@@ -12,7 +12,12 @@ use bones_kernel::messages::{DecodeMessage, EncodeMessage, Message};
 /// The app icon: desktop registration installs it, and the tray shows it.
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version a release build was tagged with, such as `0.2.0-rc.1`, which
+/// `cargo xtask package` passes in; otherwise the workspace version.
+pub const VERSION: &str = match option_env!("COZY_TOOLS_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 /// The name people see: window title, shortcuts, and the application list.
 pub const NAME: &str = "cozy-tools";
 /// The desktop entry id; the window reports it as its app id.

@@ -41,13 +41,14 @@ fn run() -> Result {
         return Err(format!("unsupported platform {platform}; use one of {PLATFORMS:?}").into());
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let version = app_version(&fs::read_to_string(root.join("Cargo.toml"))?)?;
+    let workspace = app_version(&fs::read_to_string(root.join("Cargo.toml"))?)?;
+    let version = match option("--tag") {
+        Some(tag) => release_version(&workspace, &tag)?,
+        None => workspace,
+    };
     let tag = format!("v{version}");
-    if option("--tag").is_some_and(|given| given != tag) {
-        return Err(format!("release tag must match the app version: {tag}").into());
-    }
     let target = option("--target");
-    build(&root, target.as_deref())?;
+    build(&root, target.as_deref(), &version)?;
     let bin_dir = match &target {
         Some(triple) => root.join("target").join(triple).join("release"),
         None => root.join("target/release"),
@@ -78,8 +79,10 @@ fn run() -> Result {
     Ok(())
 }
 
-fn build(root: &Path, target: Option<&str>) -> Result {
+fn build(root: &Path, target: Option<&str>, version: &str) -> Result {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    // The app reports this version, so a release candidate's build says so.
+    cargo.env("COZY_TOOLS_VERSION", version);
     cargo.current_dir(root).args([
         "build",
         "--release",
@@ -119,6 +122,25 @@ fn app_version(manifest: &str) -> Result<String> {
         .ok_or_else(|| "no version in the workspace manifest".into())
 }
 
+/// The version a release tag builds: `v<workspace>` itself, or a pre-release of
+/// it such as `v<workspace>-rc.1`. Any other tag is refused.
+fn release_version(workspace: &str, tag: &str) -> Result<String> {
+    let refuse = || {
+        format!("release tag {tag} must be v{workspace} or a pre-release of it, such as v{workspace}-rc.1")
+    };
+    let version = tag.strip_prefix('v').ok_or_else(refuse)?;
+    let matches = version == workspace
+        || version
+            .strip_prefix(workspace)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|pre| !pre.is_empty());
+    if matches {
+        Ok(version.to_string())
+    } else {
+        Err(refuse().into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,5 +152,28 @@ mod tests {
             "1.2.3"
         );
         assert!(app_version("[package]\n").is_err());
+    }
+
+    #[test]
+    fn a_tag_builds_its_own_version() {
+        assert_eq!(release_version("0.2.0", "v0.2.0").unwrap(), "0.2.0");
+        assert_eq!(
+            release_version("0.2.0", "v0.2.0-rc.1").unwrap(),
+            "0.2.0-rc.1"
+        );
+    }
+
+    #[test]
+    fn a_tag_of_another_version_is_refused() {
+        for tag in [
+            "0.2.0",
+            "v0.3.0",
+            "v0.3.0-rc.1",
+            "v0.2.0-",
+            "v0.2.01",
+            "v0.2.0.1",
+        ] {
+            assert!(release_version("0.2.0", tag).is_err(), "{tag}");
+        }
     }
 }
